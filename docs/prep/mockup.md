@@ -1,5 +1,7 @@
 # Prep — Mocked Interface (design-first prototype)
 
+> Status: ✅ done
+
 Generate a **clickable static prototype in plain HTML/CSS/vanilla JS** that covers *every*
 feature. No build step, no framework, no dependencies — just open it in a browser and click
 through. Refine the UX here while change is cheap, then use it as the **UI spec + API contract**

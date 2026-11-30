@@ -46,7 +46,7 @@ Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.
 
 | Phase | Doc | Status |
 |-------|-----|--------|
-| Prep — Mocked interface | [prep/mockup.md](prep/mockup.md) | ⬜ not started |
+| Prep — Mocked interface | [prep/mockup.md](prep/mockup.md) | ✅ done |
 | Part 00 — Scaffold & tooling | [parts/00-scaffold.md](parts/00-scaffold.md) | ⬜ not started |
 | Part 01 — Authentication | [parts/01-auth.md](parts/01-auth.md) | ⬜ not started |
 | Part 02 — Accounts CRUD | [parts/02-accounts.md](parts/02-accounts.md) | ⬜ not started |
