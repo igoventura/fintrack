@@ -42,3 +42,11 @@
 5. **Ignore rules** — support pattern/wildcard ignore rules beyond exact transaction id?
 6. **UUID v4 vs v7** — v4 chosen for simplicity; v7 (time-ordered) could improve index locality.
    Minor; revisit if list performance matters.
+7. **Credit cards** — model is currently `type=credit_card` + `credit_limit`. Pluggy `creditData`
+   also carries brand, level, due dates (`balanceDueDate`), `availableCreditLimit`, `minimumPayment`.
+   Capture these? To review next session.
+8. **Installments** — Pluggy returns `creditCardMetadata` (`installmentNumber`, `totalInstallments`,
+   `totalAmount`, `billId`). Current model treats each installment as a separate transaction; no
+   grouping/linking. Add an installment link? To review next session.
+9. **Future transactions** — `status` has `pending`, but scheduled/future-dated transactions
+   (upcoming bills) aren't modeled. Add a scheduled/future concept? To review next session.
