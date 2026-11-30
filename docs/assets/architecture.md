@@ -99,11 +99,14 @@ returns an `itemId` → frontend `POST /api/v1/connections` (itemId) → backend
 
 **Sync (read-only):** fetch accounts (`GET https://api.pluggy.ai/accounts?itemId=…`) → upsert; for
 each account fetch transactions (`GET https://api.pluggy.ai/transactions?accountId=…`, paginated)
-→ upsert → run reconciliation matching → update `Connection.status`/`last_synced_at`.
+→ upsert; fetch investments (`GET https://api.pluggy.ai/investments?itemId=…`) → upsert; then run
+reconciliation matching → update `Connection.status`/`last_synced_at`.
 
 - **Amounts:** Pluggy returns signed decimal amounts in the account currency; convert to minor
   units at the boundary (`round(amount × 100)`, 2-decimal currencies only in v1 — see
-  `decisions.md`).
+  `decisions.md`). Investments carry `quantity` (decimal) plus `amount`/`balance` (minor units).
+- **Investments** are read-only in v1 (no manual CRUD); they are scoped by owner
+  (`user`/`household`) like accounts and categories.
 - **Item status:** a connection is not necessarily ready when the widget closes. Handle Pluggy item
   status/execution (e.g. `WAITING_USER_INPUT`, `ACCOUNT_NEEDS_ACTION`, `INVALID_CREDENTIALS`,
   `PARTIAL_SUCCESS`) and map to `Connection.status` (`connected`/`syncing`/`error`/`disconnected`).

@@ -68,6 +68,23 @@ body {
 .nav a:hover { background: rgba(255, 255, 255, .06); color: #fff; }
 .nav a.active { background: var(--accent); color: #fff; }
 
+.ctx-switch { display: flex; flex-direction: column; gap: 4px; padding: 0 8px; }
+.ctx-switch label {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--sidebar-muted); font-weight: 600;
+}
+.ctx-switch select {
+  background: rgba(255, 255, 255, .06);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font: inherit; font-weight: 600;
+  width: 100%;
+}
+.ctx-switch select:focus { outline: none; border-color: var(--accent); }
+.ctx-switch select option { color: #1e2430; }
+
 .sidebar-user {
   border-top: 1px solid rgba(255, 255, 255, .08);
   padding-top: 14px;
@@ -185,6 +202,10 @@ td.actions .btn { margin-left: 4px; }
 .badge-pluggy { background: var(--accent-soft); color: var(--accent); }
 .badge-manual, .badge-credit_card, .badge-savings { background: #eef2f7; color: #465066; }
 .badge-household, .badge-user { background: var(--accent-soft); color: var(--accent); }
+.badge-security, .badge-pgbl, .badge-retirement { background: #f5f3ff; color: #7c3aed; }
+.badge-mutual_fund, .badge-investment_fund { background: var(--warn-soft); color: var(--warn); }
+.badge-fixed_income, .badge-cdb { background: var(--ok-soft); color: var(--ok); }
+.badge-etf, .badge-equity, .badge-real_estate_fund { background: var(--accent-soft); color: var(--accent); }
 
 /* ---- money ------------------------------------------------------------ */
 

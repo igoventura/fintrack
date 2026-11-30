@@ -80,6 +80,35 @@ Constraints:
 | pluggy_category | text null | enrichment mapping |
 | deleted_at | timestamptz null | |
 
+### investments
+
+| column | type | notes |
+|--------|------|-------|
+| id | uuid pk | |
+| owner_type | text | `user`/`household` |
+| owner_user_id | uuid fk → users.id null | when owner_type = user |
+| owner_household_id | uuid fk → households.id null | when owner_type = household |
+| type | text | `SECURITY`/`MUTUAL_FUND`/`FIXED_INCOME`/`ETF`/`EQUITY`/`OTHER` |
+| subtype | text | `PGBL`/`RETIREMENT`/`INVESTMENT_FUND`/`CDB`/`ETF`/`REAL_ESTATE_FUND`/… |
+| name | text | |
+| code | text | ticker (e.g. `ISUS11`) |
+| isin | text | |
+| issuer | text | |
+| institution | text | |
+| quantity | numeric(20,8) | shares/units (not money) |
+| amount | bigint | total invested (minor units) |
+| balance | bigint | current value (minor units) |
+| currency | char(3) | |
+| status | text | `active`/`redeemed` |
+| source | text | `pluggy`/`manual` |
+| external_id | text null | Pluggy investment id |
+| deleted_at | timestamptz null | |
+| created_at / updated_at | timestamptz | |
+
+Constraints: exactly one owner column set (as `accounts`). Partial unique index
+`(source, external_id)` where not null. Investments are **read-only in v1** (no manual CRUD;
+rows come from Pluggy sync).
+
 ### transactions
 
 | column | type | notes |

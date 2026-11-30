@@ -1,6 +1,6 @@
 # Part 05 — Pluggy Integration (read-only sync)
 
-> Status: ⬜ not started · Depends on: 04 · **Blocked: Pluggy sandbox credentials**
+> Status: ⬜ not started · Depends on: 04 · **Blocked: Pluggy app credentials** (sandbox connectors are automatic once an app exists)
 
 ## Start (kickoff)
 
@@ -12,18 +12,21 @@
 
 ## Goal
 
-Connect a bank via Pluggy and import accounts + transactions idempotently.
+Connect a bank via Pluggy and import accounts + transactions + investments idempotently.
 
 ## Inputs (preconditions)
 
 - Part 04 done (authorization + ownership).
-- Pluggy sandbox credentials (`PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`) — **blocking**.
+- Pluggy app credentials (`PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` from the dashboard) —
+  **blocking**. Sandbox connectors are available automatically to new apps (test creds
+  `user-ok`/`password-ok`, MFA `123456`).
 
 ## Outputs (contracts)
 
-- Pluggy REST client (auth, connect token, items, accounts, transactions).
+- Pluggy REST client (auth, connect token, items, accounts, transactions, investments).
 - `POST /api/v1/connections`, `GET /api/v1/connections`, `POST /api/v1/connections/:id/sync`.
-- Idempotent upsert of accounts + transactions (natural keys: `pluggy_account_id`, `external_id`).
+- Idempotent upsert of accounts + transactions + investments (natural keys: `pluggy_account_id`,
+  `external_id`).
 - `POST /api/v1/webhooks/pluggy` (signature-verified; can be deferred if sandbox lacks webhooks).
 
 ## Context (read these)
@@ -34,15 +37,16 @@ Connect a bank via Pluggy and import accounts + transactions idempotently.
 
 ## Tasks
 
-- [ ] Obtain Pluggy sandbox credentials (blocking).
-- [ ] Backend: Pluggy REST client (auth, connect token, items, accounts, transactions).
+- [ ] Obtain a Pluggy app + credentials (blocking).
+- [ ] Backend: Pluggy REST client (auth, connect token, items, accounts, transactions, investments).
 - [ ] Backend: `POST /connections` (store itemId); `POST /connections/:id/sync`.
-- [ ] Backend: idempotent upsert of accounts + transactions (natural keys).
+- [ ] Backend: idempotent upsert of accounts + transactions + investments (natural keys).
 - [ ] Backend: webhook endpoint `POST /webhooks/pluggy` (signature-verified; can defer if sandbox
       lacks webhooks).
-- [ ] Frontend: "Connect bank" → Pluggy widget → accounts appear; "Sync now" button; sync status.
+- [ ] Frontend: "Connect bank" → Pluggy widget → accounts appear; "Sync now" button; sync status;
+      investments listed on the Investments screen.
 
 ## Acceptance criteria
 
-- Connecting a sandbox institution imports accounts and transactions.
+- Connecting a sandbox institution imports accounts, transactions and investments.
 - Re-sync creates no duplicates (idempotent).

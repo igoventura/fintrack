@@ -5,6 +5,12 @@
  *
  * Each screen is an async function that renders into #app and wires up
  * interactions against the `store` (the backend contract in data.js).
+ *
+ * Tenant scoping: a "Viewing" switcher in the sidebar selects between the
+ * user's Personal space and each household they belong to. Accounts,
+ * transactions and categories are scoped to the selected space. The `store`
+ * list methods take an optional `scope` ({ ownerType, ownerId }) so the
+ * real backend can scope server-side (and paginate correctly).
  * ========================================================================= */
 
 const app = document.getElementById('app');
@@ -66,6 +72,57 @@ const TX_TYPES = ['income', 'expense', 'transfer'];
 const TX_STATUSES = ['posted', 'pending'];
 const ROLES = ['owner', 'admin', 'member'];
 
+/* ---- context (personal vs household tenant) --------------------------- */
+
+let currentContext = (() => {
+  try { return JSON.parse(localStorage.getItem('fintrack-context') || 'null'); }
+  catch (_) { return null; }
+})();
+let cachedHouseholds = [];
+let activeContext = null; // { ownerType, ownerId, label }
+
+const accountOwnerId = (a) => (a.ownerType === 'user' ? a.ownerUserId : a.ownerHouseholdId);
+const categoryOwnerId = (c) => (c.ownerType === 'user' ? c.ownerUserId : c.ownerHouseholdId);
+
+function inContext(ctx, ownerType, ownerId) {
+  if (!ctx) return true;
+  if (ctx.ownerType === 'user') return ownerType === 'user' && ownerId === ctx.ownerId;
+  return ownerType === 'household' && ownerId === ctx.ownerId;
+}
+
+const scopeParam = () => (activeContext
+  ? { ownerType: activeContext.ownerType, ownerId: activeContext.ownerId }
+  : null);
+
+function setContext(ctx) {
+  currentContext = ctx;
+  try {
+    if (ctx) localStorage.setItem('fintrack-context', JSON.stringify(ctx));
+    else localStorage.removeItem('fintrack-context');
+  } catch (_) { /* ignore */ }
+}
+
+async function refreshContext() {
+  const me = store.session;
+  if (!me) { cachedHouseholds = []; activeContext = null; return; }
+  const { data: households } = await store.listHouseholds();
+  cachedHouseholds = households;
+  if (currentContext && currentContext.ownerType === 'household' &&
+      households.some((h) => h.id === currentContext.ownerId)) {
+    const h = households.find((x) => x.id === currentContext.ownerId);
+    activeContext = { ownerType: 'household', ownerId: h.id, label: h.name };
+  } else {
+    activeContext = { ownerType: 'user', ownerId: me.id, label: 'Personal' };
+  }
+}
+
+function contextOptions(me) {
+  return [
+    { key: 'user:' + me.id, label: 'Personal', ownerType: 'user', ownerId: me.id },
+    ...cachedHouseholds.map((h) => ({ key: 'household:' + h.id, label: h.name, ownerType: 'household', ownerId: h.id })),
+  ];
+}
+
 /* ---- router ----------------------------------------------------------- */
 
 const routes = [
@@ -78,6 +135,7 @@ const routes = [
   { pattern: '#/transactions', fn: renderTransactions },
   { pattern: '#/transactions/new', fn: () => renderTransactionForm() },
   { pattern: '#/transactions/:id/edit', fn: (p) => renderTransactionForm(p.id) },
+  { pattern: '#/investments', fn: renderInvestments },
   { pattern: '#/categories', fn: renderCategories },
   { pattern: '#/households', fn: renderHouseholds },
   { pattern: '#/connect', fn: renderConnect },
@@ -115,13 +173,22 @@ function renderSidebar() {
     ['#/', 'Dashboard'],
     ['#/accounts', 'Accounts'],
     ['#/transactions', 'Transactions'],
+    ['#/investments', 'Investments'],
     ['#/categories', 'Categories'],
     ['#/households', 'Households'],
     ['#/connect', 'Connect'],
     ['#/reconcile', 'Reconcile'],
   ];
+  const options = contextOptions(me);
+  const activeKey = activeContext ? (activeContext.ownerType + ':' + activeContext.ownerId) : 'user:' + me.id;
   sidebar.innerHTML = `
     <div class="sidebar-brand">Fintrack</div>
+    <div class="ctx-switch">
+      <label for="ctx-select">Viewing</label>
+      <select id="ctx-select">
+        ${options.map((o) => `<option value="${o.key}" ${o.key === activeKey ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+      </select>
+    </div>
     <nav class="nav">
       ${links.map(([href, label]) =>
         `<a href="${href}" class="${isActive(href, location.hash) ? 'active' : ''}">${label}</a>`).join('')}
@@ -137,15 +204,22 @@ function renderSidebar() {
         <button class="btn btn-sm btn-ghost" data-action="signout">Sign out</button>
       </div>
     </div>`;
+  document.getElementById('ctx-select').addEventListener('change', (e) => {
+    const opt = options.find((o) => o.key === e.target.value);
+    if (!opt) return;
+    setContext({ ownerType: opt.ownerType, ownerId: opt.ownerId });
+    navigate();
+  });
 }
 
-function navigate() {
-  renderSidebar();
+async function navigate() {
   const { fn, params } = matchRoute(location.hash);
   if (!store.session && location.hash !== '#/login') {
     location.hash = '#/login';
     return;
   }
+  await refreshContext();
+  renderSidebar();
   app.innerHTML = '<div class="loading">Loading…</div>';
   fn(params);
 }
@@ -168,18 +242,19 @@ function renderLogin() {
     const user = await store.me();
     store.session = { ...user, token: 'mock-jwt' };
     localStorage.setItem('fintrack-session', JSON.stringify(store.session));
+    setContext({ ownerType: 'user', ownerId: user.id });
     location.hash = '#/';
   };
 }
 
 async function renderDashboard() {
+  const scope = scopeParam();
   const [{ data: accounts }, { data: txs }, { data: cats }] = await Promise.all([
-    store.listAccounts(), store.listTransactions({ limit: 100 }), store.listCategories(),
+    store.listAccounts(scope), store.listTransactions({ scope, limit: 100 }), store.listCategories(scope),
   ]);
   const catMap = Object.fromEntries(cats.map((c) => [c.id, c]));
   const acctMap = Object.fromEntries(accounts.map((a) => [a.id, a]));
 
-  // totals per currency
   const totals = {};
   for (const a of accounts) {
     totals[a.currency] = (totals[a.currency] || 0) + (a.balance || 0);
@@ -191,7 +266,7 @@ async function renderDashboard() {
     <div class="page">
       <header class="page-header">
         <h1>Dashboard</h1>
-        <p class="muted">Welcome back, ${esc(store.session.displayName || '')}.</p>
+        <p class="muted">Welcome back, ${esc(store.session.displayName || '')} · ${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')}</p>
       </header>
 
       <div class="cards">
@@ -234,19 +309,14 @@ async function renderDashboard() {
 }
 
 async function renderAccounts() {
-  const { data: accounts } = await store.listAccounts();
-  const { data: households } = await store.listHouseholds();
-  const hhMap = Object.fromEntries(households.map((h) => [h.id, h]));
-  const ownerLabel = (a) =>
-    a.ownerType === 'household' ? `Shared · ${(hhMap[a.ownerHouseholdId] || {}).name || '—'}`
-      : a.ownerType === 'user' ? (a.ownerUserId === store.session.id ? 'Personal' : 'Other user')
-      : '—';
+  const scope = scopeParam();
+  const { data: accounts } = await store.listAccounts(scope);
 
   app.innerHTML = `
     <div class="page">
       <header class="page-header">
         <h1>Accounts</h1>
-        <p class="muted">Personal and shared accounts, in their native currency.</p>
+        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} — accounts in your selected space.</p>
       </header>
       <div class="page-actions">
         <a class="btn btn-primary" href="#/accounts/new">New account</a>
@@ -254,7 +324,7 @@ async function renderAccounts() {
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Name</th><th>Type</th><th>Currency</th><th class="num">Balance</th><th>Owner</th><th>Source</th><th>Status</th><th></th></tr>
+            <tr><th>Name</th><th>Type</th><th>Currency</th><th class="num">Balance</th><th>Source</th><th>Status</th><th></th></tr>
           </thead>
           <tbody>
             ${accounts.map((a) => `
@@ -263,14 +333,13 @@ async function renderAccounts() {
                 <td>${badge(a.type, a.type)}</td>
                 <td>${esc(a.currency)}</td>
                 <td class="num">${moneySpan(a.balance || 0, a.currency)}</td>
-                <td>${esc(ownerLabel(a))}</td>
                 <td>${badge(a.source, a.source)}</td>
                 <td>${badge(a.status, a.status)}</td>
                 <td class="actions">
                   <button class="btn btn-sm btn-ghost" data-action="account-edit" data-id="${a.id}">Edit</button>
                   <button class="btn btn-sm btn-ghost danger" data-action="account-delete" data-id="${a.id}">Delete</button>
                 </td>
-              </tr>`).join('') || '<tr><td colspan="8" class="empty">No accounts yet.</td></tr>'}
+              </tr>`).join('') || '<tr><td colspan="7" class="empty">No accounts yet.</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -279,14 +348,16 @@ async function renderAccounts() {
 
 async function renderAccountDetail(id) {
   const a = await store.getAccount(id);
-  if (!a) { app.innerHTML = '<div class="page"><p class="muted">Account not found.</p></div>'; return; }
-  const [{ data: txs }, { data: cats }, { data: households }] = await Promise.all([
-    store.listTransactions({ accountId: id, limit: 200 }),
-    store.listCategories(),
-    store.listHouseholds(),
+  if (!a || !inContext(activeContext, a.ownerType, accountOwnerId(a))) {
+    app.innerHTML = '<div class="page"><p class="muted">Account not found in this space.</p></div>';
+    return;
+  }
+  const scope = scopeParam();
+  const [{ data: txs }, { data: cats }] = await Promise.all([
+    store.listTransactions({ scope, accountId: id, limit: 200 }),
+    store.listCategories(scope),
   ]);
   const catMap = Object.fromEntries(cats.map((c) => [c.id, c]));
-  const hh = households.find((h) => h.id === a.ownerHouseholdId);
 
   app.innerHTML = `
     <div class="page">
@@ -294,7 +365,7 @@ async function renderAccountDetail(id) {
         <h1>${esc(a.name)}</h1>
         <p class="muted">
           ${esc(a.type)} · ${esc(a.currency)}${a.institution ? ' · ' + esc(a.institution) : ''} ·
-          ${a.ownerType === 'household' ? 'Shared · ' + esc(hh ? hh.name : '—') : 'Personal'}
+          ${a.ownerType === 'household' ? 'Shared' : 'Personal'}
         </p>
       </header>
       <div class="cards">
@@ -334,7 +405,13 @@ function accountTypeOptions(sel) {
 async function renderAccountForm(id) {
   const editing = !!id;
   const a = editing ? await store.getAccount(id) : null;
-  const { data: households } = await store.listHouseholds();
+  // Owner is fixed by the active context for new accounts; preserved when editing.
+  const ownerType = editing ? a.ownerType : activeContext.ownerType;
+  const ownerUserId = editing ? a.ownerUserId : (activeContext.ownerType === 'user' ? store.session.id : null);
+  const ownerHouseholdId = editing ? a.ownerHouseholdId : (activeContext.ownerType === 'household' ? activeContext.ownerId : null);
+  const ownerLabel = ownerType === 'household'
+    ? 'Shared · ' + (cachedHouseholds.find((h) => h.id === ownerHouseholdId) || {}).name
+    : 'Personal';
 
   app.innerHTML = `
     <div class="page">
@@ -356,20 +433,7 @@ async function renderAccountForm(id) {
           <label>Credit limit</label>
           <input name="creditLimit" inputmode="decimal" value="${a?.creditLimit != null ? moneyPlain(a.creditLimit) : ''}" placeholder="0.00">
         </div>
-        <div class="form-row">
-          <div class="field"><label>Owner</label>
-            <select name="ownerType" id="acct-owner">
-              <option value="user" ${!a || a.ownerType === 'user' ? 'selected' : ''}>Personal (me)</option>
-              <option value="household" ${a?.ownerType === 'household' ? 'selected' : ''}>Shared (household)</option>
-            </select>
-          </div>
-          <div class="field" id="household-field" ${a?.ownerType === 'household' ? '' : 'hidden'}>
-            <label>Household</label>
-            <select name="ownerHouseholdId">
-              ${households.map((h) => `<option value="${h.id}" ${a?.ownerHouseholdId === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('') || '<option value="">No households yet</option>'}
-            </select>
-          </div>
-        </div>
+        <div class="field"><span class="hint">Owner: ${esc(ownerLabel)}</span></div>
         <div class="form-actions">
           <button type="button" class="btn btn-ghost" data-action="back">Cancel</button>
           <button type="submit" class="btn btn-primary">${editing ? 'Save' : 'Create'}</button>
@@ -380,14 +444,10 @@ async function renderAccountForm(id) {
   document.getElementById('acct-type').addEventListener('change', (e) => {
     document.getElementById('credit-limit-field').hidden = e.target.value !== 'credit_card';
   });
-  document.getElementById('acct-owner').addEventListener('change', (e) => {
-    document.getElementById('household-field').hidden = e.target.value !== 'household';
-  });
   document.getElementById('acct-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     const type = f.get('type');
-    const ownerType = f.get('ownerType');
     const input = {
       name: f.get('name'),
       type,
@@ -397,8 +457,8 @@ async function renderAccountForm(id) {
       balance: f.get('balance') ? parseAmount(f.get('balance')) : 0,
       creditLimit: type === 'credit_card' ? (f.get('creditLimit') ? parseAmount(f.get('creditLimit')) : 0) : null,
       ownerType,
-      ownerUserId: ownerType === 'user' ? (store.session && store.session.id) : null,
-      ownerHouseholdId: ownerType === 'household' ? f.get('ownerHouseholdId') : null,
+      ownerUserId,
+      ownerHouseholdId,
       source: a ? a.source : 'manual',
       status: a ? a.status : 'active',
     };
@@ -414,15 +474,16 @@ let txPage = 0;
 
 async function renderTransactions() {
   txPage = 0;
+  const scope = scopeParam();
   const [{ data: accounts }, { data: cats }] = await Promise.all([
-    store.listAccounts(), store.listCategories(),
+    store.listAccounts(scope), store.listCategories(scope),
   ]);
 
   app.innerHTML = `
     <div class="page">
       <header class="page-header">
         <h1>Transactions</h1>
-        <p class="muted">Filter, edit and delete. Amounts are in each account's currency.</p>
+        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} — filter, edit and delete.</p>
       </header>
       <div class="page-actions">
         <a class="btn btn-primary" href="#/transactions/new">New transaction</a>
@@ -479,7 +540,9 @@ async function renderTransactions() {
 }
 
 async function refreshTxs() {
+  const scope = scopeParam();
   const q = {
+    scope,
     accountId: val('f-account') || undefined,
     type: val('f-type') || undefined,
     status: val('f-status') || undefined,
@@ -491,7 +554,7 @@ async function refreshTxs() {
     offset: txPage * TX_PAGE_SIZE,
   };
   const [{ data, meta }, { data: accounts }, { data: cats }] = await Promise.all([
-    store.listTransactions(q), store.listAccounts(), store.listCategories(),
+    store.listTransactions(q), store.listAccounts(scope), store.listCategories(scope),
   ]);
   const acctMap = Object.fromEntries(accounts.map((a) => [a.id, a]));
   const catMap = Object.fromEntries(cats.map((c) => [c.id, c]));
@@ -524,8 +587,9 @@ async function refreshTxs() {
 async function renderTransactionForm(id) {
   const editing = !!id;
   const t = editing ? await store.getTransaction(id) : null;
+  const scope = scopeParam();
   const [{ data: accounts }, { data: cats }] = await Promise.all([
-    store.listAccounts(), store.listCategories(),
+    store.listAccounts(scope), store.listCategories(scope),
   ]);
 
   const cur = t ? t.currency : (accounts[0] ? accounts[0].currency : 'BRL');
@@ -557,7 +621,7 @@ async function renderTransactionForm(id) {
         <div class="form-row">
           <div class="field"><label>Category</label>
             <select name="categoryId"><option value="">— none —</option>
-              ${cats.map((c) => `<option value="${c.id}" ${t?.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}${c.ownerType === 'household' ? ' (shared)' : ''}</option>`).join('')}
+              ${cats.map((c) => `<option value="${c.id}" ${t?.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
             </select>
           </div>
           <div class="field"><label>Status</label>
@@ -607,14 +671,74 @@ async function renderTransactionForm(id) {
   });
 }
 
+/* ---- investments ------------------------------------------------------ */
+
+async function renderInvestments() {
+  const scope = scopeParam();
+  const { data: invs } = await store.listInvestments(scope);
+
+  const byCurrency = {};
+  for (const i of invs) {
+    byCurrency[i.currency] = byCurrency[i.currency] || { amount: 0, balance: 0, count: 0 };
+    byCurrency[i.currency].amount += i.amount || 0;
+    byCurrency[i.currency].balance += i.balance || 0;
+    byCurrency[i.currency].count += 1;
+  }
+
+  app.innerHTML = `
+    <div class="page">
+      <header class="page-header">
+        <h1>Investments</h1>
+        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} — positions synced from Pluggy (read-only).</p>
+      </header>
+
+      <div class="cards">
+        ${Object.entries(byCurrency).map(([cur, t]) => `
+          <div class="card stat">
+            <div class="label">Invested · ${esc(cur)}</div>
+            <div class="value">${esc(money(t.amount, cur))}</div>
+            <div class="sub">${t.count} position(s)</div>
+          </div>
+          <div class="card stat">
+            <div class="label">Current value · ${esc(cur)}</div>
+            <div class="value">${esc(money(t.balance, cur))}</div>
+            <div class="sub">${moneySpan(t.balance - t.amount, cur)} all-time</div>
+          </div>`).join('') || '<div class="card stat"><div class="label">No investments</div></div>'}
+      </div>
+
+      <section class="section">
+        <h2 class="section-title">Positions</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Name</th><th>Type</th><th>Code / ISIN</th><th class="num">Qty</th><th class="num">Invested</th><th class="num">Current</th><th class="num">Gain/Loss</th></tr>
+            </thead>
+            <tbody>
+              ${invs.map((i) => {
+                const g = (i.balance || 0) - (i.amount || 0);
+                return `
+                <tr>
+                  <td>${esc(i.name)}</td>
+                  <td>${badge(i.type, i.type.toLowerCase())} ${badge(i.subtype, i.subtype.toLowerCase())}</td>
+                  <td>${esc(i.code || i.isin || '—')}</td>
+                  <td class="num">${i.quantity != null ? esc(String(i.quantity)) : '—'}</td>
+                  <td class="num">${esc(money(i.amount || 0, i.currency))}</td>
+                  <td class="num">${esc(money(i.balance || 0, i.currency))}</td>
+                  <td class="num">${moneySpan(g, i.currency)}</td>
+                </tr>`;
+              }).join('') || '<tr><td colspan="7" class="empty">No investments in this space.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>`;
+}
+
 /* ---- categories ------------------------------------------------------- */
 
 async function renderCategories() {
-  const [{ data: cats }, { data: households }] = await Promise.all([
-    store.listCategories(), store.listHouseholds(),
-  ]);
-  const personal = cats.filter((c) => c.ownerType === 'user');
-  const shared = cats.filter((c) => c.ownerType === 'household');
+  const scope = scopeParam();
+  const { data: cats } = await store.listCategories(scope);
 
   const row = (c) => `
     <div class="list-row">
@@ -627,45 +751,25 @@ async function renderCategories() {
     <div class="page">
       <header class="page-header">
         <h1>Categories</h1>
-        <p class="muted">Personal categories are private; shared categories are visible to your household.</p>
+        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} — categories in your selected space.</p>
       </header>
 
       <form id="cat-form" class="card inline-form" style="margin-bottom:20px">
         <input name="name" placeholder="Category name" required style="max-width:220px">
-        <select name="ownerType" id="cat-owner">
-          <option value="user">Personal</option>
-          <option value="household">Shared</option>
-        </select>
-        <select name="ownerHouseholdId" id="cat-household" hidden>
-          ${households.map((h) => `<option value="${h.id}">${esc(h.name)}</option>`).join('') || '<option value="">No households</option>'}
-        </select>
         <button class="btn btn-primary" type="submit">Add category</button>
       </form>
 
-      <div class="split">
-        <section class="section">
-          <h2 class="section-title">Personal</h2>
-          <div class="table-wrap">${personal.length ? personal.map(row).join('') : '<p class="empty">No personal categories.</p>'}</div>
-        </section>
-        <section class="section">
-          <h2 class="section-title">Shared</h2>
-          <div class="table-wrap">${shared.length ? shared.map(row).join('') : '<p class="empty">No shared categories.</p>'}</div>
-        </section>
-      </div>
+      <div class="table-wrap">${cats.length ? cats.map(row).join('') : '<p class="empty">No categories yet.</p>'}</div>
     </div>`;
 
-  document.getElementById('cat-owner').addEventListener('change', (e) => {
-    document.getElementById('cat-household').hidden = e.target.value !== 'household';
-  });
   document.getElementById('cat-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const f = new FormData(e.target);
-    const ownerType = f.get('ownerType');
+    const name = new FormData(e.target).get('name');
     store.createCategory({
-      name: f.get('name'),
-      ownerType,
-      ownerUserId: ownerType === 'user' ? (store.session && store.session.id) : null,
-      ownerHouseholdId: ownerType === 'household' ? f.get('ownerHouseholdId') : null,
+      name,
+      ownerType: activeContext.ownerType,
+      ownerUserId: activeContext.ownerType === 'user' ? store.session.id : null,
+      ownerHouseholdId: activeContext.ownerType === 'household' ? activeContext.ownerId : null,
     }).then(() => renderCategories());
   });
 }
@@ -683,7 +787,7 @@ async function renderHouseholds() {
     <div class="page">
       <header class="page-header">
         <h1>Households</h1>
-        <p class="muted">Share accounts and categories with people you trust.</p>
+        <p class="muted">Share accounts and categories with people you trust. Switch spaces from the sidebar.</p>
       </header>
 
       <form id="hh-form" class="card inline-form" style="margin-bottom:20px">
@@ -754,7 +858,7 @@ async function renderConnect() {
     <div class="page">
       <header class="page-header">
         <h1>Connect</h1>
-        <p class="muted">Link bank & credit-card accounts via Pluggy (read-only).</p>
+        <p class="muted">Link bank & credit-card accounts via Pluggy (read-only). Connected accounts land in your <strong>Personal</strong> space.</p>
       </header>
 
       <div class="cards">
@@ -794,24 +898,30 @@ async function renderConnect() {
 /* ---- reconcile -------------------------------------------------------- */
 
 async function renderReconcile() {
-  const [{ data: suggestions }, { data: unmatched }, { data: matched }] = await Promise.all([
-    store.listSuggestions(), store.listUnmatched(), store.listMatched(),
+  const scope = scopeParam();
+  const [{ data: suggestions }, { data: unmatched }, { data: matched }, { data: scopedAccounts }] = await Promise.all([
+    store.listSuggestions(), store.listUnmatched(), store.listMatched(), store.listAccounts(scope),
   ]);
-  const { data: allTxs } = await store.listTransactions({ limit: 1000 });
+  const scopedIds = new Set(scopedAccounts.map((a) => a.id));
+  const sSug = suggestions.filter((m) => m.synced && scopedIds.has(m.synced.accountId));
+  const sUnm = unmatched.filter((t) => scopedIds.has(t.accountId));
+  const sMat = matched.filter((m) => m.synced && scopedIds.has(m.synced.accountId));
+
+  const { data: allTxs } = await store.listTransactions({ scope, limit: 1000 });
   const manualTxs = allTxs.filter((t) => t.source === 'manual');
 
   app.innerHTML = `
     <div class="page">
       <header class="page-header">
         <h1>Reconcile</h1>
-        <p class="muted">Match synced (Pluggy) transactions against your manual entries to avoid double-counting.</p>
+        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} — match synced (Pluggy) transactions against your manual entries.</p>
       </header>
 
       <section class="section">
-        <h2 class="section-title">Suggestions (${suggestions.length})</h2>
+        <h2 class="section-title">Suggestions (${sSug.length})</h2>
         <div class="table-wrap">
-          ${suggestions.length
-            ? suggestions.map((m) => `
+          ${sSug.length
+            ? sSug.map((m) => `
               <div class="match-row">
                 <div class="grow">
                   <div class="title">${esc(m.manual.description || 'Manual')} ${moneySpan(m.manual.amount, m.manual.currency)}</div>
@@ -825,10 +935,10 @@ async function renderReconcile() {
       </section>
 
       <section class="section">
-        <h2 class="section-title">Unmatched synced transactions (${unmatched.length})</h2>
+        <h2 class="section-title">Unmatched synced transactions (${sUnm.length})</h2>
         <div class="table-wrap">
-          ${unmatched.length
-            ? unmatched.map((t) => `
+          ${sUnm.length
+            ? sUnm.map((t) => `
               <div class="match-row">
                 <div class="grow">
                   <div class="title">${esc(t.description || '—')} ${moneySpan(t.amount, t.currency)}</div>
@@ -846,10 +956,10 @@ async function renderReconcile() {
       </section>
 
       <section class="section">
-        <h2 class="section-title">Matched (${matched.length})</h2>
+        <h2 class="section-title">Matched (${sMat.length})</h2>
         <div class="table-wrap">
-          ${matched.length
-            ? matched.map((m) => `
+          ${sMat.length
+            ? sMat.map((m) => `
               <div class="match-row">
                 <div class="grow">
                   <div class="title">${esc(m.manual && m.manual.description || 'Manual')} ↔ ${esc(m.synced && m.synced.description || 'Synced')}</div>
@@ -878,12 +988,14 @@ document.addEventListener('click', (e) => {
     case 'signout':
       store.session = null;
       localStorage.removeItem('fintrack-session');
+      setContext(null);
       location.hash = '#/login';
       break;
     case 'reset-data':
       if (confirm('Reset all demo data?')) {
         localStorage.removeItem('fintrack-mock');
         localStorage.removeItem('fintrack-session');
+        localStorage.removeItem('fintrack-context');
         location.reload();
       }
       break;

@@ -140,6 +140,7 @@ const store = {
   deleteTransaction:   delay((id) => { db.transactions = db.transactions.filter(t => t.id !== id); save(); }),
 
   listCategories:      delay(() => db.categories),
+  listInvestments:    delay(() => db.investments),   // read-only (Pluggy)
   // ... households/memberships, connections + sync, reconcile/match/ignore
 };
 
@@ -195,7 +196,8 @@ Add `money()` (minor units → formatted string) in `js/data.js`.
 
 ## Step 5 — Screens to build
 
-Shared layout: sidebar nav + user menu (from `renderSidebar()`).
+Shared layout: sidebar nav + **context switcher** ("Viewing": Personal vs each household) + user
+menu. Accounts, transactions, categories and investments are scoped to the selected space.
 
 | Route | Screen | Feature | Informs part |
 |-------|--------|---------|--------------|
@@ -206,7 +208,8 @@ Shared layout: sidebar nav + user menu (from `renderSidebar()`).
 | `#/accounts/:id` | detail + its transactions | accounts | 02/03 |
 | `#/transactions` | list + filters (account/date/category/type/status) + pagination | transactions | 03 |
 | `#/transactions/new` (+ edit) | form + category picker | transactions | 03 |
-| `#/categories` | manage categories (personal/shared) | categories | 03/04 |
+| `#/investments` | list positions (type/subtype, invested vs current, gain/loss) | investments | 05 |
+| `#/categories` | manage categories | categories | 03/04 |
 | `#/households` | create household, invite, roles | households | 04 |
 | `#/connect` | mock Pluggy connect (button creates a connection + imports synced txns) | pluggy | 05 |
 | `#/reconcile` | unmatched + suggested matches; confirm/ignore | reconciliation | 06 |

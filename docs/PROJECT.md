@@ -6,9 +6,9 @@ Lean description + status tracker. For detailed reference, load only the docs a 
 ## What it is
 
 Personal finance tracker. Users connect banks/credit cards via **Pluggy.ai** (read-only),
-manage accounts and transactions, and **reconcile** synced vs. manually entered transactions.
-Supports personal accounts and accounts **shared** with a household, in **multiple currencies**
-(no FX conversion in v1).
+manage accounts and transactions, view **investments** (read-only), and **reconcile** synced vs.
+manually entered transactions. Supports personal accounts and accounts **shared** with a
+household, in **multiple currencies** (no FX conversion in v1).
 
 ## Stack (summary)
 
@@ -52,7 +52,7 @@ Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.
 | Part 02 — Accounts CRUD | [parts/02-accounts.md](parts/02-accounts.md) | ⬜ not started |
 | Part 03 — Transactions CRUD | [parts/03-transactions.md](parts/03-transactions.md) | ⬜ not started |
 | Part 04 — Households & sharing | [parts/04-households.md](parts/04-households.md) | ⬜ not started |
-| Part 05 — Pluggy sync | [parts/05-pluggy.md](parts/05-pluggy.md) | ⬜ not started (blocked: sandbox creds) |
+| Part 05 — Pluggy sync | [parts/05-pluggy.md](parts/05-pluggy.md) | ⬜ not started (blocked: Pluggy app) |
 | Part 06 — Reconciliation | [parts/06-reconciliation.md](parts/06-reconciliation.md) | ⬜ not started |
 | Part 07 — Hardening & polish | [parts/07-hardening.md](parts/07-hardening.md) | ⬜ not started |
 

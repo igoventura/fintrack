@@ -72,6 +72,32 @@ const seed = {
     { id: 'c3', name: 'Transport', parentId: null, ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null },
     { id: 'c4', name: 'Dining', parentId: null, ownerType: 'household', ownerUserId: null, ownerHouseholdId: 'h1' },
   ],
+  investments: [
+    { id: 'v1', type: 'SECURITY', subtype: 'PGBL', name: 'ITAU Sandbox previdencia', code: null, isin: null,
+      issuer: 'ITAU UNIBANCO ASSET MANAGEMENT LTDA', institution: 'Itaú', quantity: null,
+      amount: 172042, balance: 1172042, currency: 'BRL', status: 'active',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv1' },
+    { id: 'v2', type: 'SECURITY', subtype: 'RETIREMENT', name: 'Pluggy PREVIDENCIA', code: null, isin: null,
+      issuer: 'Banco do Pluggy', institution: 'Pluggy', quantity: null,
+      amount: 100000, balance: 135939, currency: 'BRL', status: 'active',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv2' },
+    { id: 'v3', type: 'MUTUAL_FUND', subtype: 'INVESTMENT_FUND', name: 'Fondo de Investimento Premium', code: null, isin: null,
+      issuer: null, institution: null, quantity: 3,
+      amount: 150000, balance: 135939, currency: 'BRL', status: 'active',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv3' },
+    { id: 'v4', type: 'FIXED_INCOME', subtype: 'CDB', name: 'CDR', code: null, isin: null,
+      issuer: 'Banco do Pluggy', institution: null, quantity: null,
+      amount: 200000, balance: 200000, currency: 'BRL', status: 'active',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv4' },
+    { id: 'v5', type: 'ETF', subtype: 'ETF', name: 'ISUS11 STOCK', code: 'ISUS11', isin: '123456789',
+      issuer: null, institution: null, quantity: 1,
+      amount: 200000, balance: 200000, currency: 'BRL', status: 'active',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv5' },
+    { id: 'v6', type: 'EQUITY', subtype: 'REAL_ESTATE_FUND', name: 'GGRC11', code: 'GGRC11', isin: 'BRGGRCCTF002',
+      issuer: 'GGR COVEPI RENDA FDO INV IMOB', institution: null, quantity: 1,
+      amount: 11840, balance: 11840, currency: 'BRL', status: 'active',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv6' },
+  ],
   transactions: [
     { id: 't1', accountId: 'a1', amount: 500000, currency: 'BRL', date: '2026-11-28',
       description: 'Salary', categoryId: 'c1', type: 'income', status: 'posted',
@@ -151,8 +177,19 @@ const delay = (fn) => (...args) =>
 
 const meUserId = () => (store.session && store.session.id) || db.user.id;
 
+// tenant scoping (personal vs household). `scope` = { ownerType: 'user'|'household', ownerId }.
+const ownerIdOf = (o) => (o.ownerType === 'user' ? o.ownerUserId : o.ownerHouseholdId);
+const matchesScope = (o, scope) => {
+  if (!scope) return true;
+  return o.ownerType === scope.ownerType && ownerIdOf(o) === scope.ownerId;
+};
+
 function filterTxs(txs, q = {}) {
   let out = txs.slice();
+  if (q.scope) {
+    const ids = new Set(db.accounts.filter((a) => matchesScope(a, q.scope)).map((a) => a.id));
+    out = out.filter((t) => ids.has(t.accountId));
+  }
   if (q.accountId) out = out.filter((t) => t.accountId === q.accountId);
   if (q.from) out = out.filter((t) => t.date >= q.from);
   if (q.to) out = out.filter((t) => t.date <= q.to);
@@ -254,7 +291,7 @@ const store = {
   }),
 
   // accounts  ->  /api/v1/accounts
-  listAccounts: delay(() => ({ data: db.accounts })),
+  listAccounts: delay((scope) => ({ data: db.accounts.filter((a) => matchesScope(a, scope)) })),
   getAccount: delay((id) => db.accounts.find((a) => a.id === id) || null),
   createAccount: delay((input) => {
     const a = { id: uid(), pluggyAccountId: null, ...input };
@@ -310,7 +347,7 @@ const store = {
   }),
 
   // categories  ->  /api/v1/categories
-  listCategories: delay(() => ({ data: db.categories })),
+  listCategories: delay((scope) => ({ data: db.categories.filter((c) => matchesScope(c, scope)) })),
   createCategory: delay((input) => {
     const c = { id: uid(), parentId: null, ...input };
     db.categories.push(c);
@@ -328,6 +365,11 @@ const store = {
     db.transactions.forEach((t) => { if (t.categoryId === id) t.categoryId = null; });
     save();
   }),
+
+  // investments  ->  /api/v1/investments  (read-only; synced from Pluggy)
+  listInvestments: delay((scope) => ({
+    data: db.investments.filter((inv) => matchesScope(inv, scope)),
+  })),
 
   // households & memberships  ->  /api/v1/households
   listHouseholds: delay(() => ({ data: db.households })),

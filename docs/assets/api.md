@@ -49,6 +49,8 @@ GET    /api/v1/transactions/:id
 PATCH  /api/v1/transactions/:id
 DELETE /api/v1/transactions/:id
 
+GET    /api/v1/investments
+
 GET    /api/v1/categories
 POST   /api/v1/categories
 PATCH  /api/v1/categories/:id
@@ -133,6 +135,36 @@ POST   /api/v1/reconcile/ignore
   `categoryId?`, `type`, `status?`, `note?`, `tags?`.
 - `TxQuery` (list filter): `accountId?`, `from?`, `to?`, `categoryId?`, `type?`, `status?`,
   `limit?`, `offset?`.
+
+### Investment
+
+```json
+{
+  "id": "uuid",
+  "type": "ETF",
+  "subtype": "ETF",
+  "name": "ISUS11 STOCK",
+  "code": "ISUS11",
+  "isin": "123456789",
+  "issuer": null,
+  "institution": null,
+  "quantity": 1,
+  "amount": 200000,
+  "balance": 200000,
+  "currency": "BRL",
+  "status": "active",
+  "ownerType": "user",
+  "ownerUserId": "u1",
+  "ownerHouseholdId": null,
+  "source": "pluggy",
+  "externalId": "inv5"
+}
+```
+
+- `type`: `SECURITY` | `MUTUAL_FUND` | `FIXED_INCOME` | `ETF` | `EQUITY` | `OTHER`.
+- `quantity` is a decimal (not money); `amount` (invested) and `balance` (current) are integer
+  minor units.
+- Read-only in v1: `GET /api/v1/investments` only, scoped by owner (`user`/`household`).
 
 ### Household & Membership
 
