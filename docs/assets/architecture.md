@@ -24,6 +24,8 @@ the repo, auth, Pluggy, or infrastructure.
 | Client state | Zustand | light (auth, UI) |
 | Open finance | Pluggy.ai REST | read-only, Brazil |
 | Deploy | Docker-first | docker-compose for dev |
+| Package manager | bun | frontend installs/scripts |
+| Toolchain | mise | `mise.toml`: go + bun |
 
 ## Repo layout
 
@@ -119,6 +121,8 @@ matching → update `Connection.status`/`last_synced_at`.
 ## Local dev (Docker-first)
 
 `docker-compose.yml` services: `postgres`, `backend` (Go API), `frontend` (Vite, proxies `/api`).
+
+Toolchain (Go + bun) is pinned in `mise.toml`; run `mise install` to provision local SDKs.
 
 Early dev can run against local Postgres while Supabase Auth uses a hosted project or
 `supabase start` (local Auth). Keep Supabase configurable.

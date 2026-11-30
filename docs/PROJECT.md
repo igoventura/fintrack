@@ -20,6 +20,8 @@ Supports personal accounts and accounts **shared** with a household, in **multip
 | Frontend | React + Vite + TypeScript + Tailwind + shadcn/ui |
 | Open finance | Pluggy.ai (read-only, Brazil) |
 | Deploy | Docker-first |
+| Package manager | bun |
+| Toolchain | mise (`mise.toml`) |
 
 ## How to work on this project
 

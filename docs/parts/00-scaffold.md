@@ -17,7 +17,8 @@ A runnable, dockerized monorepo skeleton with a health-checked backend and front
 ## Inputs (preconditions)
 
 - Clean repo on `main` (docs present).
-- Docker, Node 20+, Go 1.23+ installed locally.
+- Docker installed.
+- `mise` available — toolchain (go + bun) is pinned in `mise.toml`; run `mise install`.
 
 ## Outputs (contracts)
 
@@ -36,8 +37,8 @@ A runnable, dockerized monorepo skeleton with a health-checked backend and front
 - [ ] Initialize monorepo: `.gitignore`, `.editorconfig`, `.gitattributes` (LF), `docs/` in place.
 - [ ] Backend: `go mod init`, Gin server with `GET /health`, `log/slog` JSON logging, env config
       loader, graceful shutdown, `infra/Dockerfile.backend`.
-- [ ] Frontend: Vite + React + TypeScript scaffold; Tailwind + shadcn/ui initialized;
-      `infra/Dockerfile.frontend`; dev proxy `/api` → backend.
+- [ ] Frontend: `bun create vite` scaffold (React + TS); Tailwind + shadcn/ui initialized
+      (via `bunx`); `infra/Dockerfile.frontend`; dev proxy `/api` → backend.
 - [ ] Infra: `docker-compose.yml` (postgres + backend + frontend), `.env.example`.
 - [ ] Backend `golangci-lint`; frontend ESLint + Prettier.
 - [ ] Verify `docs/PROJECT.md` quickstart instructions are accurate.

@@ -1,0 +1,5 @@
+# Fintrack toolchain — managed by mise (https://mise.jdx.dev).
+# Run `mise install` to provision the pinned SDKs below.
+[tools]
+go = "1.23"
+bun = "1"

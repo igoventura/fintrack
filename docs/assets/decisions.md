@@ -18,6 +18,8 @@
 | Reconciliation | match synced vs. manual | chosen by owner |
 | DB access | backend only, no RLS | single service-role client |
 | Start | fresh empty repo | old repo is reference only |
+| Package manager | bun (not npm/pnpm) | owner preference |
+| Toolchain | mise (`mise.toml`: go + bun) | available on owner's machine |
 
 ## Open questions
 
