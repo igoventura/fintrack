@@ -20,16 +20,23 @@
 | Start | fresh empty repo | old repo is reference only |
 | Package manager | bun (not npm/pnpm) | owner preference |
 | Toolchain | mise (`mise.toml`: go + bun) | available on owner's machine |
+| Pluggy amounts | convert decimal → minor units at sync boundary | Pluggy returns signed decimals (`-55.9`, `8500`, `21544.6`); we store `bigint` minor units, so sync multiplies by 100 and rounds (2-decimal currencies only in v1) |
 
 ## Open questions
 
 1. **FX stance** — "no conversion" and "use Pluggy's rate" were both selected. Resolved for v1 as
    *no conversion, no stored rates*; if conversion is added later, Pluggy is the rate source.
    Confirm.
-2. **Pluggy sandbox credentials** — not yet obtained; blocks part 05. Start the application now.
+2. **Pluggy sandbox** — new apps get **sandbox connectors automatically** (no special credentials to
+   obtain). Requires creating a Pluggy app on the dashboard to get `CLIENT_ID`/`CLIENT_SECRET`
+   (secret shown once). Sandbox test creds: username `user-ok`, password `password-ok`, MFA
+   `123456`; `user-*` variants simulate every error/edge status. Blocks part 05 only until an app
+   is created.
 3. **Supabase hosted vs. local** — early dev can use local Postgres + hosted/local Auth. Decide at
    part 01.
-4. **Category enrichment** — auto-map Pluggy categories to user categories? In or out of v1?
+4. **Category enrichment** — Pluggy transactions already carry `category` (name) + `categoryId`
+   (numeric string). Map these to user/household categories via `categories.pluggy_category`
+   (schema already has the column). Open: in/out of v1.
 5. **Ignore rules** — support pattern/wildcard ignore rules beyond exact transaction id?
 6. **UUID v4 vs v7** — v4 chosen for simplicity; v7 (time-ordered) could improve index locality.
    Minor; revisit if list performance matters.

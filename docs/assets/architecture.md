@@ -90,17 +90,29 @@ fintrack/
 
 ## Pluggy flow
 
-**Connect:** user clicks "Connect bank" → backend `POST /connect_token` → frontend opens Pluggy
-widget → user authenticates → Pluggy returns `itemId` → frontend `POST /api/v1/connections` →
-backend stores `Connection` and triggers initial sync.
+**Connect:** user clicks "Connect bank" → backend exchanges `CLIENT_ID`+`CLIENT_SECRET` for an
+`apiKey` (`POST https://api.pluggy.ai/auth`, valid 2h) and mints a short-lived connect token
+(`POST https://api.pluggy.ai/connect_token` with `X-API-KEY`, valid 30min) → frontend opens the
+Pluggy Connect widget with that `accessToken` → user authenticates → the widget's `onSuccess`
+returns an `itemId` → frontend `POST /api/v1/connections` (itemId) → backend stores the
+`Connection` and triggers an initial sync.
 
-**Sync (read-only):** fetch accounts (`GET /items/{id}/accounts`) → upsert; for each account
-fetch transactions (`GET /accounts/{id}/transactions`, paginated) → upsert → run reconciliation
-matching → update `Connection.status`/`last_synced_at`.
+**Sync (read-only):** fetch accounts (`GET https://api.pluggy.ai/accounts?itemId=…`) → upsert; for
+each account fetch transactions (`GET https://api.pluggy.ai/transactions?accountId=…`, paginated)
+→ upsert → run reconciliation matching → update `Connection.status`/`last_synced_at`.
+
+- **Amounts:** Pluggy returns signed decimal amounts in the account currency; convert to minor
+  units at the boundary (`round(amount × 100)`, 2-decimal currencies only in v1 — see
+  `decisions.md`).
+- **Item status:** a connection is not necessarily ready when the widget closes. Handle Pluggy item
+  status/execution (e.g. `WAITING_USER_INPUT`, `ACCOUNT_NEEDS_ACTION`, `INVALID_CREDENTIALS`,
+  `PARTIAL_SUCCESS`) and map to `Connection.status` (`connected`/`syncing`/`error`/`disconnected`).
 
 **Webhooks:** `POST /api/v1/webhooks/pluggy` (signature-verified) enqueues a sync and returns 200.
 
-**Credentials:** `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` (env only). Brazil sandbox.
+**Credentials:** `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` (env only). New apps start with
+Sandbox connectors (fake institutions; test creds `user-ok`/`password-ok`, MFA `123456`) — no
+live credentials needed to develop.
 
 ## Authorization model
 
