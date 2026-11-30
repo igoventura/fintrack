@@ -34,6 +34,12 @@ only the assets it references — never the whole repo.
    (contracts).
 5. Verify acceptance criteria, then mark the part done (tracker + Status line).
 
+## Session handoff
+
+Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.md`
+(git-ignored) capturing progress, drift, and next steps. Start the next session with
+`/resume` to pick up where you left off.
+
 ## Tracker
 
 | Phase | Doc | Status |
