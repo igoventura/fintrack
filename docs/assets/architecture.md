@@ -7,7 +7,7 @@ the repo, auth, Pluggy, or infrastructure.
 
 | Layer | Choice | Notes |
 |-------|--------|-------|
-| Backend | Go 1.23+ / Gin | JSON REST API |
+| Backend | Go 1.27 / Gin | JSON REST API |
 | DB driver | pgx/v5 | `pgxpool` |
 | Query layer | sqlc | typed Go from SQL |
 | Migrations | goose | SQL, embeddable |
