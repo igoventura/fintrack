@@ -1,10 +1,30 @@
 # Part 00 — Scaffold & Tooling
 
-> Status: ⬜ not started
+> Status: ⬜ not started · Depends on: — (fresh repo)
+
+## Start (kickoff)
+
+1. Open [`../PROJECT.md`](../PROJECT.md); confirm prior parts are ✅.
+2. Read the **Context** assets below (only those).
+3. `git checkout main && git pull`; verify the **Inputs** exist.
+4. Implement the tasks; keep within this part's scope.
+5. Mark ✅ in the tracker + this doc's Status line; commit.
 
 ## Goal
 
 A runnable, dockerized monorepo skeleton with a health-checked backend and frontend.
+
+## Inputs (preconditions)
+
+- Clean repo on `main` (docs present).
+- Docker, Node 20+, Go 1.23+ installed locally.
+
+## Outputs (contracts)
+
+- `docker-compose.yml` with `postgres`, `backend`, `frontend`.
+- `GET /health` → `200`.
+- Vite app with `/api` proxy to the backend.
+- `.env.example`, backend `golangci-lint`, frontend ESLint + Prettier.
 
 ## Context (read these)
 
@@ -13,7 +33,7 @@ A runnable, dockerized monorepo skeleton with a health-checked backend and front
 
 ## Tasks
 
-- [ ] Initialize monorepo: `.gitignore`, `.editorconfig`, `README.md`, `docs/` in place.
+- [ ] Initialize monorepo: `.gitignore`, `.editorconfig`, `.gitattributes` (LF), `docs/` in place.
 - [ ] Backend: `go mod init`, Gin server with `GET /health`, `log/slog` JSON logging, env config
       loader, graceful shutdown, `infra/Dockerfile.backend`.
 - [ ] Frontend: Vite + React + TypeScript scaffold; Tailwind + shadcn/ui initialized;
