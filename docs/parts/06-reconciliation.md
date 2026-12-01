@@ -1,6 +1,6 @@
 # Part 06 — Reconciliation (match synced vs. manual)
 
-> Status: ⬜ not started · Depends on: 05
+> Status: ✅ done · Depends on: 05
 
 ## Start (kickoff)
 
@@ -48,13 +48,13 @@ Build and verify these against the mockup before marking the part done:
 
 ## Tasks
 
-- [ ] Migration: `reconciliation_matches`.
-- [ ] Backend: matching engine (external_id → amount+date → description suggestion).
-- [ ] Backend: `GET /reconcile/unmatched`, `GET /reconcile/suggestions`, `POST /reconcile/match`,
+- [x] Migration: `reconciliation_matches`.
+- [x] Backend: matching engine (external_id → amount+date → description suggestion).
+- [x] Backend: `GET /reconcile/unmatched`, `GET /reconcile/suggestions`, `POST /reconcile/match`,
       `POST /reconcile/ignore`, `POST /reconcile/unignore`.
-- [ ] Backend: run matching automatically after each sync.
-- [ ] Frontend: reconciliation view (unmatched list, suggested matches, confirm/ignore).
-- [ ] Unit tests for the matching engine.
+- [x] Backend: run matching automatically after each sync.
+- [x] Frontend: reconciliation view (unmatched list, suggested matches, confirm/ignore).
+- [x] Unit tests for the matching engine.
 
 ## Acceptance criteria
 

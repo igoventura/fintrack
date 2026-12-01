@@ -21,6 +21,7 @@ import (
 	"github.com/igoventura/fintrack/backend/internal/openfinance"
 	"github.com/igoventura/fintrack/backend/internal/openfinance/malvo"
 	openfinancemock "github.com/igoventura/fintrack/backend/internal/openfinance/mock"
+	"github.com/igoventura/fintrack/backend/internal/reconcile"
 	"github.com/igoventura/fintrack/backend/internal/store"
 	"github.com/igoventura/fintrack/backend/migrations"
 )
@@ -80,7 +81,8 @@ func run() error {
 			WebhookSecret: cfg.MalvoWebhookSecret,
 		})
 	}
-	syncer := openfinance.NewSyncService(provider, db)
+	reconciler := reconcile.NewEngine(db, reconcile.Config{})
+	syncer := openfinance.NewSyncService(provider, db).WithReconciler(reconciler)
 
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
@@ -97,6 +99,7 @@ func run() error {
 		Connections:    db,
 		Investments:    db,
 		Syncer:         syncer,
+		Reconcile:      db,
 	})
 
 	srv := &http.Server{

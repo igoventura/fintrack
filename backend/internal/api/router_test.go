@@ -207,6 +207,40 @@ func (stubSyncer) SyncConnection(_ context.Context, conn store.Connection) (stor
 	return conn, openfinance.SyncResult{}, nil
 }
 
+type stubReconcile struct{}
+
+func (stubReconcile) ListUnmatchedSynced(context.Context, store.OwnerScope, int, int) ([]store.Transaction, int64, error) {
+	return nil, 0, nil
+}
+
+func (stubReconcile) ListReconciliationMatches(context.Context, store.OwnerScope, string, int, int) ([]store.ReconciliationMatch, int64, error) {
+	return nil, 0, nil
+}
+
+func (stubReconcile) GetReconciliationMatch(context.Context, string) (store.ReconciliationMatch, store.OwnerScope, error) {
+	return store.ReconciliationMatch{}, store.OwnerScope{}, store.ErrReconcileMatchNotFound
+}
+
+func (stubReconcile) ConfirmReconciliationMatch(context.Context, string) (store.ReconciliationMatch, error) {
+	return store.ReconciliationMatch{}, store.ErrReconcileMatchNotFound
+}
+
+func (stubReconcile) CreateManualMatch(context.Context, string, string) (store.ReconciliationMatch, error) {
+	return store.ReconciliationMatch{}, nil
+}
+
+func (stubReconcile) IgnoreSyncedTransaction(context.Context, string) (store.ReconciliationMatch, error) {
+	return store.ReconciliationMatch{}, nil
+}
+
+func (stubReconcile) UnignoreSyncedTransaction(context.Context, string) error {
+	return store.ErrReconcileMatchNotFound
+}
+
+func (stubReconcile) GetTransaction(context.Context, string) (store.Transaction, store.OwnerScope, error) {
+	return store.Transaction{}, store.OwnerScope{}, store.ErrTransactionNotFound
+}
+
 func newServer() *httptest.Server {
 	return newServerWithAuth(stubVerifier{err: errors.New("unauthenticated")}, stubUsers{})
 }
@@ -225,6 +259,7 @@ func newServerWithAuth(verifier middleware.TokenVerifier, users middleware.UserP
 		Connections:    stubConnections{},
 		Investments:    stubInvestments{},
 		Syncer:         stubSyncer{},
+		Reconcile:      stubReconcile{},
 	}))
 }
 

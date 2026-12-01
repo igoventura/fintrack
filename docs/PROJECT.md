@@ -74,7 +74,7 @@ Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.
 | Part 03 — Transactions CRUD | [parts/03-transactions.md](parts/03-transactions.md) | ✅ done |
 | Part 04 — Households & sharing | [parts/04-households.md](parts/04-households.md) | ✅ done |
 | Part 05 — Open finance sync | [parts/05-pluggy.md](parts/05-pluggy.md) | ✅ done |
-| Part 06 — Reconciliation | [parts/06-reconciliation.md](parts/06-reconciliation.md) | ⬜ not started |
+| Part 06 — Reconciliation | [parts/06-reconciliation.md](parts/06-reconciliation.md) | ✅ done |
 | Part 07 — Hardening & polish | [parts/07-hardening.md](parts/07-hardening.md) | ⬜ not started |
 | Part 08 — Mockup parity audit | [parts/08-mockup-audit.md](parts/08-mockup-audit.md) | ⬜ not started |
 

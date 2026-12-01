@@ -20,6 +20,11 @@ type SyncStore interface {
 	UpsertSyncedInvestment(ctx context.Context, scope store.OwnerScope, f store.SyncedInvestmentFields) (store.Investment, error)
 }
 
+// Reconciler runs matching for an account after its synced transactions are upserted.
+type Reconciler interface {
+	ReconcileAccount(ctx context.Context, accountID string) error
+}
+
 // SyncResult summarizes the records upserted during a sync run.
 type SyncResult struct {
 	Accounts     int `json:"accounts"`
@@ -29,9 +34,10 @@ type SyncResult struct {
 
 // SyncService orchestrates provider-neutral idempotent syncs for a Connection.
 type SyncService struct {
-	provider Provider
-	store    SyncStore
-	now      func() time.Time
+	provider   Provider
+	store      SyncStore
+	reconciler Reconciler
+	now        func() time.Time
 }
 
 // NewSyncService constructs a SyncService backed by provider and store.
@@ -41,6 +47,12 @@ func NewSyncService(provider Provider, st SyncStore) *SyncService {
 		store:    st,
 		now:      func() time.Time { return time.Now().UTC() },
 	}
+}
+
+// WithReconciler attaches a Reconciler that runs automatically after each sync.
+func (s *SyncService) WithReconciler(r Reconciler) *SyncService {
+	s.reconciler = r
+	return s
 }
 
 // Provider returns the configured open-finance provider.
@@ -154,6 +166,12 @@ func (s *SyncService) SyncConnection(ctx context.Context, conn store.Connection)
 				return updated, result, fmt.Errorf("upsert synced transaction %s: %w", tx.ExternalID, err)
 			}
 			result.Transactions++
+		}
+		if s.reconciler != nil {
+			if err := s.reconciler.ReconcileAccount(ctx, storedAcc.ID); err != nil {
+				updated, _ := s.store.UpdateConnectionSync(ctx, conn.ID, store.ConnectionStatusError, institutionName, nil)
+				return updated, result, fmt.Errorf("reconcile account %s: %w", storedAcc.ID, err)
+			}
 		}
 	}
 

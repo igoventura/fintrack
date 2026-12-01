@@ -54,6 +54,7 @@
 | User provisioning | upsert `users` on every authenticated request (`supabase_id` = JWT `sub`) | first request creates the row; later requests refresh `email`/`display_name` |
 | Dev sign-in | login page offers e-mail/password alongside Google; confirmations stay off locally | Google credentials are optional to boot and to exercise the JWT path |
 | Reconciliation matching | `suggested` always has a manual candidate; auto-match only when exactly one candidate; ignore is reversible | fewer false auto-matches; users can undo an ignore |
+| Reconciliation list & deduping (Part 06) | expose `GET /reconcile/matches?status=…` with embedded `manual`/`synced` transactions; `ListTransactions` excludes `synced` rows that have a `matched` row | matches the mockup's Matched & Ignored sections without N+1 lookups, and guarantees matched manual+synced pairs never double-count in the ledger |
 | Frontend tooling | ESLint 10 (flat config) + Prettier; TypeScript pinned to 6.x | `typescript-eslint` does not support the TS 7 native port yet, so the scaffold's TS 7 pin was lowered; ESLint owns correctness, Prettier owns formatting |
 | Backend tooling | golangci-lint v2 via mise; config in `backend/.golangci.yml` | one lint entry point; gofmt/goimports run as formatters |
 | Compose frontend | Vite dev server inside the image (`target: dev`), no source bind mounts | keeps `docker compose up --build` self-contained and reproducible; rebuild to pick up changes (HMR mounts deferred) |

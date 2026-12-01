@@ -11,6 +11,7 @@ import { HomePage } from '@/features/home/HomePage'
 import { HouseholdsPage } from '@/features/households/HouseholdsPage'
 import { SpaceProvider } from '@/features/households/SpaceProvider'
 import { InvestmentsPage } from '@/features/investments/InvestmentsPage'
+import { ReconcilePage } from '@/features/reconcile/ReconcilePage'
 import { CategoriesPage } from '@/features/transactions/CategoriesPage'
 import { TransactionFormPage } from '@/features/transactions/TransactionFormPage'
 import { TransactionsPage } from '@/features/transactions/TransactionsPage'
@@ -51,6 +52,7 @@ export default function App() {
         <Route path="/households" element={<HouseholdsPage />} />
         <Route path="/investments" element={<InvestmentsPage />} />
         <Route path="/connect" element={<ConnectPage />} />
+        <Route path="/reconcile" element={<ReconcilePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

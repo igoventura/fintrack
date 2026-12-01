@@ -306,6 +306,20 @@ export interface Investment {
   connectionId: string | null
 }
 
+export type ReconcileStatus = 'matched' | 'suggested' | 'ignored'
+export type ReconcileMethod = 'external_id' | 'amount_date' | 'description' | 'manual'
+
+export interface ReconciliationMatch {
+  id: string
+  manualTransactionId: string | null
+  syncedTransactionId: string
+  confidence: number
+  method: ReconcileMethod
+  status: ReconcileStatus
+  manual: Transaction | null
+  synced: Transaction | null
+}
+
 function toQueryString<T extends object>(params: T): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -401,5 +415,34 @@ export const api = {
   investments: {
     list: (query: OwnerScopeQuery & { limit?: number; offset?: number } = {}) =>
       request<Page<Investment>>(`/v1/investments${toQueryString(query)}`),
+  },
+  reconcile: {
+    listUnmatched: (query: OwnerScopeQuery & { limit?: number; offset?: number } = {}) =>
+      request<Page<Transaction>>(`/v1/reconcile/unmatched${toQueryString(query)}`),
+    listSuggestions: (query: OwnerScopeQuery & { limit?: number; offset?: number } = {}) =>
+      request<Page<ReconciliationMatch>>(`/v1/reconcile/suggestions${toQueryString(query)}`),
+    listMatches: (
+      query: OwnerScopeQuery & { status?: ReconcileStatus; limit?: number; offset?: number } = {},
+    ) => request<Page<ReconciliationMatch>>(`/v1/reconcile/matches${toQueryString(query)}`),
+    confirmMatch: (matchId: string) =>
+      request<ReconciliationMatch>('/v1/reconcile/match', {
+        method: 'POST',
+        body: JSON.stringify({ matchId }),
+      }),
+    matchManual: (syncedTransactionId: string, manualTransactionId: string) =>
+      request<ReconciliationMatch>('/v1/reconcile/match', {
+        method: 'POST',
+        body: JSON.stringify({ syncedTransactionId, manualTransactionId }),
+      }),
+    ignore: (syncedTransactionId: string) =>
+      request<ReconciliationMatch>('/v1/reconcile/ignore', {
+        method: 'POST',
+        body: JSON.stringify({ syncedTransactionId }),
+      }),
+    unignore: (syncedTransactionId: string) =>
+      request<void>('/v1/reconcile/unignore', {
+        method: 'POST',
+        body: JSON.stringify({ syncedTransactionId }),
+      }),
   },
 }

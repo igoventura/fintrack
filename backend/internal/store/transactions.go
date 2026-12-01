@@ -187,7 +187,11 @@ func (s *Store) ListTransactions(ctx context.Context, scope OwnerScope, q Transa
 	if scope.OwnerType == OwnerTypeHousehold {
 		ownerWhere = []string{"a.owner_type = 'household'", "a.owner_household_id = $1"}
 	}
-	where := append(ownerWhere, "a.deleted_at IS NULL", "t.deleted_at IS NULL")
+	where := append(ownerWhere,
+		"a.deleted_at IS NULL",
+		"t.deleted_at IS NULL",
+		"NOT EXISTS (SELECT 1 FROM reconciliation_matches rm WHERE rm.synced_transaction_id = t.id AND rm.status = 'matched')",
+	)
 
 	if q.AccountID != "" {
 		args = append(args, q.AccountID)
@@ -363,6 +367,10 @@ func (s *Store) DeleteTransaction(ctx context.Context, id string) error {
 			return err
 		}
 	} else {
+		if _, err := tx.Exec(ctx, `DELETE FROM reconciliation_matches
+			WHERE manual_transaction_id = $1 OR synced_transaction_id = $1`, id); err != nil {
+			return fmt.Errorf("delete reconciliation matches: %w", err)
+		}
 		if _, err := tx.Exec(ctx, `UPDATE transactions
 			SET deleted_at = now(), updated_at = now()
 			WHERE id = $1 AND deleted_at IS NULL`, id); err != nil {

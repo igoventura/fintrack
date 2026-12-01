@@ -26,6 +26,7 @@ type RouterConfig struct {
 	Connections    handler.ConnectionStore
 	Investments    handler.InvestmentStore
 	Syncer         handler.ConnectionSyncer
+	Reconcile      handler.ReconcileStore
 }
 
 // NewRouter builds the Gin engine with global middleware and routes.
@@ -57,6 +58,9 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 	}
 	if cfg.Syncer == nil {
 		panic("api: Syncer is required")
+	}
+	if cfg.Reconcile == nil {
+		panic("api: Reconcile store is required")
 	}
 
 	r := gin.New()
@@ -123,6 +127,14 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 	households.POST("/:id/members", handler.AddHouseholdMember(cfg.Households))
 	households.PATCH("/:id/members/:userId", handler.UpdateHouseholdMemberRole(cfg.Households))
 	households.DELETE("/:id/members/:userId", handler.RemoveHouseholdMember(cfg.Households))
+
+	reconcileGroup := v1.Group("/reconcile")
+	reconcileGroup.GET("/unmatched", handler.ListUnmatched(cfg.Reconcile, cfg.Households))
+	reconcileGroup.GET("/suggestions", handler.ListSuggestions(cfg.Reconcile, cfg.Households))
+	reconcileGroup.GET("/matches", handler.ListReconcileMatches(cfg.Reconcile, cfg.Households))
+	reconcileGroup.POST("/match", handler.MatchReconciliation(cfg.Reconcile, cfg.Households))
+	reconcileGroup.POST("/ignore", handler.IgnoreReconciliation(cfg.Reconcile, cfg.Households))
+	reconcileGroup.POST("/unignore", handler.UnignoreReconciliation(cfg.Reconcile, cfg.Households))
 
 	return r
 }

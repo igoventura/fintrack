@@ -180,3 +180,33 @@ func TestSyncServiceRejectsDisconnectedConnection(t *testing.T) {
 		t.Fatalf("expected ErrConnectionDisconnected, got %v", err)
 	}
 }
+
+type fakeReconciler struct {
+	accountIDs []string
+}
+
+func (f *fakeReconciler) ReconcileAccount(_ context.Context, accountID string) error {
+	f.accountIDs = append(f.accountIDs, accountID)
+	return nil
+}
+
+func TestSyncServiceRunsReconcilerPerAccount(t *testing.T) {
+	uID := "user-1"
+	conn := store.Connection{
+		ID:             "conn-3",
+		UserID:         uID,
+		Provider:       "mock",
+		ExternalItemID: "item-1",
+		OwnerType:      store.OwnerTypeUser,
+		OwnerUserID:    &uID,
+		Status:         store.ConnectionStatusConnected,
+	}
+	rec := &fakeReconciler{}
+	svc := openfinance.NewSyncService(mock.New(), newFakeSyncStore(conn)).WithReconciler(rec)
+	if _, _, err := svc.SyncConnection(context.Background(), conn); err != nil {
+		t.Fatalf("SyncConnection: %v", err)
+	}
+	if len(rec.accountIDs) != 2 {
+		t.Fatalf("expected reconciler called for 2 accounts, got %v", rec.accountIDs)
+	}
+}

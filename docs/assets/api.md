@@ -79,6 +79,7 @@ DELETE /api/v1/households/:id/members/:userId
 
 GET    /api/v1/reconcile/unmatched
 GET    /api/v1/reconcile/suggestions
+GET    /api/v1/reconcile/matches
 POST   /api/v1/reconcile/match
 POST   /api/v1/reconcile/ignore
 POST   /api/v1/reconcile/unignore
@@ -294,12 +295,18 @@ POST   /api/v1/reconcile/unignore
   "syncedTransactionId": "t2",
   "confidence": 0.9,
   "method": "amount_date",
-  "status": "suggested"
+  "status": "suggested",
+  "manual": { "...": "Transaction | null" },
+  "synced": { "...": "Transaction | null" }
 }
 ```
 
 - `method`: `external_id` | `amount_date` | `description` | `manual`.
 - `status`: `matched` | `suggested` | `ignored`.
+- `GET /reconcile/matches` accepts an optional `status` filter (`suggested`/`matched`/`ignored`) to
+  power the Matched and Ignored sections alongside `GET /reconcile/suggestions`.
+- `POST /reconcile/match` accepts either `{ "matchId" }` (confirm a suggestion) or
+  `{ "syncedTransactionId", "manualTransactionId" }` (manual link).
 - A `suggested` row always has a `manualTransactionId`. Unmatched synced transactions have no
   suggestion row and appear in `GET /reconcile/unmatched`.
 - `POST /reconcile/unignore` reverses an ignore so the synced transaction can be matched again.

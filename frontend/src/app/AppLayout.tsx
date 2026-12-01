@@ -23,7 +23,7 @@ const navItems: NavItem[] = [
   { to: '/categories', label: 'Categories', enabled: true },
   { to: '/households', label: 'Households', enabled: true },
   { to: '/connect', label: 'Connect', enabled: true },
-  { to: '/reconcile', label: 'Reconcile', enabled: false },
+  { to: '/reconcile', label: 'Reconcile', enabled: true },
 ]
 
 const navItemClass =
