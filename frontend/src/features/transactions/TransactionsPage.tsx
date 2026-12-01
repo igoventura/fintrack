@@ -172,8 +172,15 @@ function TransactionsView() {
       ) : null}
 
       <section className="mb-5">
-        <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">Upcoming</h2>
-        <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+        <h2 id="upcoming-heading" className="mb-2.5 text-[15px] font-semibold tracking-tight">
+          Upcoming
+        </h2>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="upcoming-heading"
+          className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+        >
           <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
               <tr>
@@ -218,7 +225,7 @@ function TransactionsView() {
       </section>
 
       <div className="mb-3.5 flex flex-wrap items-end gap-2.5 rounded-[10px] border border-border bg-card p-3 shadow-sm">
-        <div className="min-w-[130px] flex-1 basis-[180px] space-y-1.5">
+        <div className="min-w-[125px] flex-1 basis-[135px] space-y-1.5">
           <Label htmlFor="f-account">Account</Label>
           <select
             id="f-account"
@@ -234,7 +241,7 @@ function TransactionsView() {
             ))}
           </select>
         </div>
-        <div className="min-w-[130px] flex-1 basis-[180px] space-y-1.5">
+        <div className="min-w-[115px] flex-1 basis-[120px] space-y-1.5">
           <Label htmlFor="f-type">Type</Label>
           <select
             id="f-type"
@@ -248,7 +255,7 @@ function TransactionsView() {
             <option value="transfer">transfer</option>
           </select>
         </div>
-        <div className="min-w-[130px] flex-1 basis-[180px] space-y-1.5">
+        <div className="min-w-[115px] flex-1 basis-[120px] space-y-1.5">
           <Label htmlFor="f-status">Status</Label>
           <select
             id="f-status"
@@ -262,7 +269,7 @@ function TransactionsView() {
             <option value="scheduled">scheduled</option>
           </select>
         </div>
-        <div className="min-w-[130px] flex-1 basis-[180px] space-y-1.5">
+        <div className="min-w-[125px] flex-1 basis-[135px] space-y-1.5">
           <Label htmlFor="f-category">Category</Label>
           <select
             id="f-category"
@@ -278,7 +285,7 @@ function TransactionsView() {
             ))}
           </select>
         </div>
-        <div className="min-w-[130px] flex-1 basis-[180px] space-y-1.5">
+        <div className="min-w-[130px] flex-1 basis-[140px] space-y-1.5">
           <Label htmlFor="f-from">From</Label>
           <Input
             id="f-from"
@@ -287,7 +294,7 @@ function TransactionsView() {
             onChange={(event) => updateFilter('from', event.target.value)}
           />
         </div>
-        <div className="min-w-[130px] flex-1 basis-[180px] space-y-1.5">
+        <div className="min-w-[130px] flex-1 basis-[140px] space-y-1.5">
           <Label htmlFor="f-to">To</Label>
           <Input
             id="f-to"
@@ -296,7 +303,7 @@ function TransactionsView() {
             onChange={(event) => updateFilter('to', event.target.value)}
           />
         </div>
-        <div className="min-w-[240px] flex-1 basis-[240px] space-y-1.5">
+        <div className="min-w-[180px] flex-1 basis-[200px] space-y-1.5">
           <Label htmlFor="f-search">Search</Label>
           <Input
             id="f-search"
@@ -320,8 +327,13 @@ function TransactionsView() {
           </CardContent>
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
-          <table className="w-full min-w-[860px] text-sm">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Transactions"
+          className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+        >
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
               <tr>
                 <th className="px-3 py-2.5 font-semibold">Date</th>
@@ -331,7 +343,9 @@ function TransactionsView() {
                 <th className="px-3 py-2.5 font-semibold">Type</th>
                 <th className="px-3 py-2.5 text-right font-semibold">Amount</th>
                 <th className="px-3 py-2.5 font-semibold">Status</th>
-                <th className="px-3 py-2.5 text-right font-semibold">Actions</th>
+                <th className="px-3 py-2.5 text-right font-semibold">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -370,7 +384,6 @@ function TransactionsView() {
                         <div className="flex items-center justify-end gap-1">
                           {isConfirming ? (
                             <>
-                              <span className="text-xs text-muted-foreground">Delete?</span>
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -385,7 +398,7 @@ function TransactionsView() {
                                 onClick={() => void handleDelete(target)}
                                 disabled={pending}
                               >
-                                {pending ? 'Deleting…' : 'Delete'}
+                                {pending ? 'Deleting…' : 'Confirm'}
                               </Button>
                             </>
                           ) : transaction.transferId ? (
@@ -408,6 +421,7 @@ function TransactionsView() {
                               <Button
                                 size="sm"
                                 variant="ghost"
+                                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                                 onClick={() => {
                                   setActionError(null)
                                   setConfirming(target)

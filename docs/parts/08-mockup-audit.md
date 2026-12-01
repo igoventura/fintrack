@@ -1,6 +1,6 @@
 # Part 08 — Mockup Parity Audit
 
-> Status: ⬜ not started · Depends on: 07
+> Status: ✅ done · Depends on: 07
 
 ## Start (kickoff)
 
@@ -35,37 +35,37 @@ responsive behaviour, and every remaining difference is intentional and document
 
 | Route | Mockup screen | Checked | Notes / deviations |
 |-------|---------------|---------|--------------------|
-| `#/login` | login | ⬜ | |
-| `#/` | dashboard (totals, Upcoming, Recent) | ⬜ | |
-| `#/accounts` | accounts list | ⬜ | |
-| `#/accounts/new` | account form | ⬜ | |
-| `#/accounts/:id` | account detail + transactions | ⬜ | |
-| `#/accounts/:id/edit` | account form (edit) | ⬜ | |
-| `#/transactions` | filters, Upcoming, paginated table | ⬜ | |
-| `#/transactions/new` | transaction form | ⬜ | |
-| `#/transactions/:id/edit` | transaction form (edit) | ⬜ | |
-| `#/transfers/new` | transfer form | ⬜ | |
-| `#/categories` | categories list + inline form | ⬜ | |
-| `#/investments` | investments (read-only) | ⬜ | |
-| `#/households` | households + members | ⬜ | |
-| `#/connect` | connect bank + connections | ⬜ | |
-| `#/reconcile` | reconciliation | ⬜ | |
-| shell | sidebar, Viewing switcher, user block | ⬜ | |
+| `#/login` | login | ✅ | Standalone card (no empty sidebar); adds e-mail/password auth alongside Google OAuth (`decisions.md`) |
+| `#/` | dashboard (totals, Upcoming, Recent) | ✅ | Enabled `Connect bank` action; adds installment pills on `Upcoming` too; browser-locale currency |
+| `#/accounts` | accounts list | ✅ | Green/red balances, `Synced`/`Manual` & `active` pills, institution subline, compact inline delete confirm (`Cancel`/`Confirm`) |
+| `#/accounts/new` | account form | ✅ | Adds `← Accounts` link, interactive `Owner` selector (`decisions.md`), hides `Credit limit` unless `credit_card` |
+| `#/accounts/:id` | account detail + transactions | ✅ | Adds `← Accounts`, `Delete`, `Account number` card when set, `synced` tx pill, 2-col credit card grid (`decisions.md`) |
+| `#/accounts/:id/edit` | account form (edit) | ✅ | Pre-filled edit form with interactive `Owner` selector and `Save changes` |
+| `#/transactions` | filters, Upcoming, paginated table | ✅ | 6+1 filter bar, `3/12` installment badge, red `Delete`/`Delete transfer` with compact inline confirm (no `1280×800` overflow) |
+| `#/transactions/new` | transaction form | ✅ | Adds `← Transactions` link and inline `transfer` link in type hint |
+| `#/transactions/:id/edit` | transaction form (edit) | ✅ | Pre-filled edit form; transfer legs display read-only guard redirecting to list |
+| `#/transfers/new` | transfer form | ✅ | Adds `← Transactions` link; same-currency target filtering and atomic two-leg creation |
+| `#/categories` | categories list + inline form | ✅ | Adds owner badge per row, owner picker inside inline `Rename`, inline `Delete` confirm (`decisions.md`) |
+| `#/investments` | investments (read-only) | ✅ | Summary cards + `Positions` table with type/subtype color pills matching mockup palette |
+| `#/households` | households + members | ✅ | Adds caller `role` badge and household `Rename`/`Delete` controls; role selector & direct-add by email |
+| `#/connect` | connect bank + connections | ✅ | Quick-connect cards, `amber` syncing pill, inline `Disconnect` confirm, Malvo `widgetUrl` + Item ID fallback (`decisions.md`) |
+| `#/reconcile` | reconciliation | ✅ | All 4 sections (`Suggestions`, `Unmatched`, `Matched`, `Ignored`); `Match` disabled until candidate picked (`decisions.md`) |
+| shell | sidebar, Viewing switcher, user block | ✅ | `#0f172a` sidebar, `Viewing` switcher, 8 nav links, user block without mock-only `Reset`; wraps cleanly at `390px` |
 
 ## Tasks
 
-- [ ] Audit the shared shell: dark sidebar, brand, **Viewing** context switcher, nav order,
+- [x] Audit the shared shell: dark sidebar, brand, **Viewing** context switcher, nav order,
       active state, user block (avatar, name/e-mail, sign out).
-- [ ] Walk every route above and compare structure, labels, cards, tables, forms, empty/error
+- [x] Walk every route above and compare structure, labels, cards, tables, forms, empty/error
       states and action placement with the mockup.
-- [ ] Verify the responsive behaviour: on narrow screens the sidebar collapses to the mockup's top
+- [x] Verify the responsive behaviour: on narrow screens the sidebar collapses to the mockup's top
       bar and tables scroll instead of breaking the layout.
-- [ ] Verify the flows, not just the screens: create/edit/delete an account, a transaction, a
+- [x] Verify the flows, not just the screens: create/edit/delete an account, a transaction, a
       transfer and a category; switch the Viewing context; connect/sync; reconcile.
-- [ ] Fix every visible difference, keeping changes UI-only where possible.
-- [ ] Record intentional deviations in `decisions.md` (mock-only controls, disabled future
+- [x] Fix every visible difference, keeping changes UI-only where possible.
+- [x] Record intentional deviations in `decisions.md` (mock-only controls, disabled future
       screens, deliberate additions).
-- [ ] Run `mise run check`; commit.
+- [x] Run `mise run check`; commit.
 
 ## Acceptance criteria
 

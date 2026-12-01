@@ -140,16 +140,21 @@ export function HomePage() {
             Add account
           </Button>
         )}
-        <Button size="lg" variant="outline" disabled title="Bank connections arrive in Part 05">
-          Connect bank
+        <Button asChild size="lg" variant="outline">
+          <Link to="/connect">Connect bank</Link>
         </Button>
       </div>
 
       <section className="mb-5">
-        <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">
+        <h2 id="upcoming-heading" className="mb-2.5 text-[15px] font-semibold tracking-tight">
           Upcoming ({upcoming.length})
         </h2>
-        <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="upcoming-heading"
+          className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+        >
           <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
               <tr>
@@ -191,8 +196,15 @@ export function HomePage() {
       </section>
 
       <section>
-        <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">Recent transactions</h2>
-        <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+        <h2 id="recent-heading" className="mb-2.5 text-[15px] font-semibold tracking-tight">
+          Recent transactions
+        </h2>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="recent-heading"
+          className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+        >
           <table className="w-full min-w-[600px] text-sm">
             <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
               <tr>

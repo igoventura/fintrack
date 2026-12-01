@@ -21,7 +21,7 @@ function statusBadgeClass(status: Connection['status']): string {
     case 'connected':
       return 'border-transparent bg-[#dcfce7] text-[#15803d]'
     case 'syncing':
-      return 'border-transparent bg-[#eef2ff] text-[#4f46e5]'
+      return 'border-transparent bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
     case 'error':
       return 'border-transparent bg-[#fee2e2] text-[#b91c1c]'
     case 'disconnected':
@@ -33,6 +33,7 @@ export function ConnectPage() {
   const { activeSpace, canManageSpace, ownerLabel } = useSpace()
   const [state, setState] = useState<LoadState>({ phase: 'loading' })
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [confirmDisconnectId, setConfirmDisconnectId] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(false)
   const [connectToken, setConnectToken] = useState<ConnectToken | null>(null)
   const [manualItemId, setManualItemId] = useState('')
@@ -135,6 +136,7 @@ export function ConnectPage() {
     setFeedback(null)
     try {
       await api.connections.disconnect(id)
+      setConfirmDisconnectId(null)
       setFeedback('Connection disconnected. Imported accounts and transactions were kept.')
       load()
     } catch (err) {
@@ -150,10 +152,12 @@ export function ConnectPage() {
         <h1 className="text-[22px] font-semibold tracking-tight">Connect</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Link bank &amp; credit-card accounts (read-only). New connections land in{' '}
-          <Badge className="align-middle border-transparent bg-[#eef2ff] text-[#4f46e5]">
-            {activeSpace.label}
-          </Badge>
-          .
+          <span>
+            <Badge className="align-middle border-transparent bg-[#eef2ff] text-[#4f46e5]">
+              {activeSpace.label}
+            </Badge>
+            .
+          </span>
         </p>
       </header>
 
@@ -248,13 +252,23 @@ export function ConnectPage() {
       ) : null}
 
       <section className="mt-6">
-        <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">Connected institutions</h2>
+        <h2
+          id="connected-institutions-heading"
+          className="mb-2.5 text-[15px] font-semibold tracking-tight"
+        >
+          Connected institutions
+        </h2>
         {state.phase === 'loading' ? (
           <p className="text-sm text-muted-foreground">Loading connections…</p>
         ) : state.phase === 'error' ? (
           <p className="text-sm text-destructive">{state.message}</p>
         ) : (
-          <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby="connected-institutions-heading"
+            className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+          >
             <table className="w-full min-w-[480px] text-sm">
               <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
                 <tr>
@@ -300,6 +314,26 @@ export function ConnectPage() {
                                 ? new Date(conn.disconnectedAt).toLocaleDateString()
                                 : ''}
                             </span>
+                          ) : confirmDisconnectId === conn.id ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="text-xs text-muted-foreground">Disconnect?</span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={isBusy}
+                                onClick={() => setConfirmDisconnectId(null)}
+                              >
+                                Cancel
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                disabled={isBusy}
+                                onClick={() => void handleDisconnect(conn.id)}
+                              >
+                                {isBusy ? 'Disconnecting…' : 'Disconnect'}
+                              </Button>
+                            </div>
                           ) : (
                             <div className="inline-flex items-center gap-1.5">
                               <Button
@@ -315,7 +349,7 @@ export function ConnectPage() {
                                 variant="ghost"
                                 className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                                 disabled={isBusy}
-                                onClick={() => void handleDisconnect(conn.id)}
+                                onClick={() => setConfirmDisconnectId(conn.id)}
                               >
                                 Disconnect
                               </Button>

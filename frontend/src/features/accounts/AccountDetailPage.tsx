@@ -113,10 +113,24 @@ export function AccountDetailPage() {
         <h1 className="mt-1 text-[22px] font-semibold tracking-tight">{account.name}</h1>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Badge variant="outline">{accountTypeLabel(account.type)}</Badge>
-          <Badge variant={account.source === 'synced' ? 'secondary' : 'outline'}>
-            {account.source}
+          <Badge
+            variant="outline"
+            className={
+              account.source === 'synced'
+                ? 'border-transparent bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400'
+                : 'border-transparent bg-secondary text-secondary-foreground'
+            }
+          >
+            {account.source === 'synced' ? 'Synced' : 'Manual'}
           </Badge>
-          <Badge variant={account.status === 'active' ? 'secondary' : 'outline'}>
+          <Badge
+            variant="outline"
+            className={
+              account.status === 'active'
+                ? 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                : 'border-transparent bg-secondary text-secondary-foreground'
+            }
+          >
             {account.status}
           </Badge>
           <Badge className="border-transparent bg-[#eef2ff] text-[#4f46e5]">
@@ -186,36 +200,45 @@ export function AccountDetailPage() {
             </CardTitle>
           </CardHeader>
         </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>{card ? 'Available limit' : 'Credit limit'}</CardDescription>
-            <CardTitle className="text-xl tabular-nums">
-              {card
-                ? card.availableLimit == null
-                  ? '—'
-                  : formatMoney(card.availableLimit, account.currency)
-                : account.creditLimit == null
-                  ? '—'
-                  : formatMoney(account.creditLimit, account.currency)}
-            </CardTitle>
-            {card ? (
-              <p className="text-xs text-muted-foreground">
-                of {card.limit == null ? '—' : formatMoney(card.limit, account.currency)}
-              </p>
-            ) : null}
-          </CardHeader>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Account number</CardDescription>
-            <CardTitle className="text-base">{account.accountNumber ?? '—'}</CardTitle>
-          </CardHeader>
-        </Card>
+        {account.type === 'credit_card' && (card || account.creditLimit != null) ? (
+          <Card size="sm">
+            <CardHeader>
+              <CardDescription>{card ? 'Available limit' : 'Credit limit'}</CardDescription>
+              <CardTitle className="text-xl tabular-nums">
+                {card
+                  ? card.availableLimit == null
+                    ? '—'
+                    : formatMoney(card.availableLimit, account.currency)
+                  : formatMoney(account.creditLimit ?? 0, account.currency)}
+              </CardTitle>
+              {card ? (
+                <p className="text-xs text-muted-foreground">
+                  of {card.limit == null ? '—' : formatMoney(card.limit, account.currency)}
+                </p>
+              ) : null}
+            </CardHeader>
+          </Card>
+        ) : null}
+        {account.accountNumber ? (
+          <Card size="sm">
+            <CardHeader>
+              <CardDescription>Account number</CardDescription>
+              <CardTitle className="text-base">{account.accountNumber}</CardTitle>
+            </CardHeader>
+          </Card>
+        ) : null}
         <Card size="sm">
           <CardHeader>
             <CardDescription>Status</CardDescription>
             <CardTitle className="text-base">
-              <Badge variant={account.status === 'active' ? 'secondary' : 'outline'}>
+              <Badge
+                variant="outline"
+                className={
+                  account.status === 'active'
+                    ? 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                    : 'border-transparent bg-secondary text-secondary-foreground'
+                }
+              >
                 {account.status}
               </Badge>
             </CardTitle>
@@ -283,12 +306,22 @@ export function AccountDetailPage() {
       ) : null}
 
       <section className="mt-6">
-        <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">Transactions</h2>
+        <h2
+          id="account-transactions-heading"
+          className="mb-2.5 text-[15px] font-semibold tracking-tight"
+        >
+          Transactions
+        </h2>
         {txError ? (
           <p className="text-sm text-destructive">{txError}</p>
         ) : (
-          <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
-            <table className="w-full min-w-[720px] text-sm">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby="account-transactions-heading"
+            className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+          >
+            <table className="w-full min-w-[640px] text-sm">
               <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
                 <tr>
                   <th className="px-3 py-2.5 font-semibold">Date</th>

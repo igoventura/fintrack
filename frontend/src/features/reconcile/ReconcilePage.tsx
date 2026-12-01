@@ -97,7 +97,7 @@ function ReconcileView() {
           <Badge className="border-transparent bg-[#eef2ff] text-[#4f46e5]">
             {activeSpace.label}
           </Badge>
-          <span>- match synced transactions against your manual entries.</span>
+          <span>— match synced transactions against your manual entries.</span>
         </p>
       </header>
 

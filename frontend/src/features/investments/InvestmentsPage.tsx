@@ -15,6 +15,23 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
 }
 
+function investmentBadgeClass(value: string): string {
+  const key = value.toLowerCase()
+  if (key === 'fixed_income' || key === 'cdb') {
+    return 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+  }
+  if (key === 'mutual_fund' || key === 'investment_fund') {
+    return 'border-transparent bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+  }
+  if (key === 'etf' || key === 'equity' || key === 'real_estate_fund') {
+    return 'border-transparent bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400'
+  }
+  if (key === 'security' || key === 'pgbl' || key === 'retirement') {
+    return 'border-transparent bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400'
+  }
+  return 'border-transparent bg-secondary text-secondary-foreground'
+}
+
 export function InvestmentsPage() {
   const { activeSpace, scopeQuery } = useSpace()
   const [state, setState] = useState<LoadState>({ phase: 'loading' })
@@ -49,7 +66,7 @@ export function InvestmentsPage() {
           <Badge className="border-transparent bg-[#eef2ff] text-[#4f46e5]">
             {activeSpace.label}
           </Badge>
-          <span>- positions synced from your connected accounts (read-only).</span>
+          <span>— positions synced from your connected accounts (read-only).</span>
         </p>
       </header>
 
@@ -94,8 +111,15 @@ export function InvestmentsPage() {
           </div>
 
           <section className="mt-6">
-            <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">Positions</h2>
-            <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+            <h2 id="positions-heading" className="mb-2.5 text-[15px] font-semibold tracking-tight">
+              Positions
+            </h2>
+            <div
+              tabIndex={0}
+              role="region"
+              aria-labelledby="positions-heading"
+              className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+            >
               <table className="w-full min-w-[560px] text-sm">
                 <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
                   <tr>
@@ -126,9 +150,16 @@ export function InvestmentsPage() {
                           <td className="px-3 py-2.5 font-medium">{inv.name}</td>
                           <td className="px-3 py-2.5">
                             <div className="flex flex-wrap gap-1">
-                              <Badge variant="outline">{inv.type}</Badge>
+                              <Badge variant="outline" className={investmentBadgeClass(inv.type)}>
+                                {inv.type}
+                              </Badge>
                               {inv.subtype ? (
-                                <Badge variant="secondary">{inv.subtype}</Badge>
+                                <Badge
+                                  variant="outline"
+                                  className={investmentBadgeClass(inv.subtype)}
+                                >
+                                  {inv.subtype}
+                                </Badge>
                               ) : null}
                             </div>
                           </td>

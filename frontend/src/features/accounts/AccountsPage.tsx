@@ -5,9 +5,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { api, type Account } from '@/lib/api'
-import { accountTypeLabel, formatMoney } from '@/lib/money'
+import { accountTypeLabel } from '@/lib/money'
 
 import { useSpace } from '@/features/households/SpaceContext'
+import { Amount } from '@/features/transactions/display'
 
 type Phase<T> =
   { phase: 'loading' } | { phase: 'ok'; data: T } | { phase: 'error'; message: string }
@@ -16,8 +17,25 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
 }
 
-function statusVariant(status: Account['status']) {
-  return status === 'active' ? 'secondary' : 'outline'
+function accountTypeBadgeClass(type: Account['type']): string {
+  if (type === 'checking') {
+    return 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+  }
+  return 'border-transparent bg-secondary text-secondary-foreground'
+}
+
+function accountStatusBadgeClass(status: Account['status']): string {
+  if (status === 'active') {
+    return 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+  }
+  return 'border-transparent bg-secondary text-secondary-foreground'
+}
+
+function accountSourceBadgeClass(source: Account['source']): string {
+  if (source === 'synced') {
+    return 'border-transparent bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400'
+  }
+  return 'border-transparent bg-secondary text-secondary-foreground'
 }
 
 export function AccountsPage() {
@@ -121,7 +139,12 @@ export function AccountsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Accounts"
+          className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+        >
           <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
               <tr>
@@ -131,14 +154,19 @@ export function AccountsPage() {
                 <th className="px-3 py-2.5 text-right font-semibold">Balance</th>
                 <th className="px-3 py-2.5 font-semibold">Source</th>
                 <th className="px-3 py-2.5 font-semibold">Status</th>
-                <th className="px-3 py-2.5 text-right font-semibold">Actions</th>
+                <th className="px-3 py-2.5 text-right font-semibold">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {state.data.map((account) => (
                 <tr key={account.id} className="align-middle hover:bg-muted/60">
                   <td className="px-3 py-2.5">
-                    <Link to={`/accounts/${account.id}`} className="font-medium hover:underline">
+                    <Link
+                      to={`/accounts/${account.id}`}
+                      className="font-medium text-primary hover:underline"
+                    >
                       {account.name}
                     </Link>
                     {account.institution ? (
@@ -146,25 +174,28 @@ export function AccountsPage() {
                     ) : null}
                   </td>
                   <td className="px-3 py-2.5">
-                    <Badge variant="outline">{accountTypeLabel(account.type)}</Badge>
+                    <Badge variant="outline" className={accountTypeBadgeClass(account.type)}>
+                      {accountTypeLabel(account.type)}
+                    </Badge>
                   </td>
                   <td className="px-3 py-2.5">{account.currency}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">
-                    {formatMoney(account.balance, account.currency)}
+                  <td className="px-3 py-2.5 text-right">
+                    <Amount minor={account.balance} currency={account.currency} />
                   </td>
                   <td className="px-3 py-2.5">
-                    <Badge variant={account.source === 'synced' ? 'secondary' : 'outline'}>
-                      {account.source}
+                    <Badge variant="outline" className={accountSourceBadgeClass(account.source)}>
+                      {account.source === 'synced' ? 'Synced' : 'Manual'}
                     </Badge>
                   </td>
                   <td className="px-3 py-2.5">
-                    <Badge variant={statusVariant(account.status)}>{account.status}</Badge>
+                    <Badge variant="outline" className={accountStatusBadgeClass(account.status)}>
+                      {account.status}
+                    </Badge>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center justify-end gap-1">
                       {!canManageSpace ? null : confirmingId === account.id ? (
                         <>
-                          <span className="text-xs text-muted-foreground">Delete?</span>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -179,7 +210,7 @@ export function AccountsPage() {
                             onClick={() => void handleDelete(account.id)}
                             disabled={pendingId === account.id}
                           >
-                            {pendingId === account.id ? 'Deleting…' : 'Delete'}
+                            {pendingId === account.id ? 'Deleting…' : 'Confirm'}
                           </Button>
                         </>
                       ) : (

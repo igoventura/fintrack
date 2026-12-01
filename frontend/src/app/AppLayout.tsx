@@ -9,21 +9,18 @@ import { useSpace } from '@/features/households/SpaceContext'
 interface NavItem {
   to: string
   label: string
-  enabled: boolean
   end?: boolean
 }
 
-// Mirrors the mockup sidebar. Screens that have not shipped yet stay visible but
-// disabled, so the navigation does not link to dead routes.
 const navItems: NavItem[] = [
-  { to: '/', label: 'Dashboard', enabled: true, end: true },
-  { to: '/accounts', label: 'Accounts', enabled: true },
-  { to: '/transactions', label: 'Transactions', enabled: true },
-  { to: '/investments', label: 'Investments', enabled: true },
-  { to: '/categories', label: 'Categories', enabled: true },
-  { to: '/households', label: 'Households', enabled: true },
-  { to: '/connect', label: 'Connect', enabled: true },
-  { to: '/reconcile', label: 'Reconcile', enabled: true },
+  { to: '/', label: 'Dashboard', end: true },
+  { to: '/accounts', label: 'Accounts' },
+  { to: '/transactions', label: 'Transactions' },
+  { to: '/investments', label: 'Investments' },
+  { to: '/categories', label: 'Categories' },
+  { to: '/households', label: 'Households' },
+  { to: '/connect', label: 'Connect' },
+  { to: '/reconcile', label: 'Reconcile' },
 ]
 
 const navItemClass =
@@ -101,35 +98,24 @@ export function AppLayout() {
           </div>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto md:flex-1 md:flex-col md:gap-0.5 md:overflow-visible">
-          {navItems.map((item) =>
-            item.enabled ? (
-              <NavLink
-                key={item.label}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  cn(
-                    navItemClass,
-                    isActive
-                      ? 'bg-[#4f46e5] text-white'
-                      : 'text-[#cbd5e1] hover:bg-white/[0.06] hover:text-white',
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            ) : (
-              <span
-                key={item.label}
-                aria-disabled="true"
-                title="Coming in a later part"
-                className={cn(navItemClass, 'cursor-not-allowed text-[#64748b]/70')}
-              >
-                {item.label}
-              </span>
-            ),
-          )}
+        <nav className="flex flex-wrap gap-1 md:flex-1 md:flex-col md:flex-nowrap md:gap-0.5">
+          {navItems.map((item) => (
+            <NavLink
+              key={item.label}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                cn(
+                  navItemClass,
+                  isActive
+                    ? 'bg-[#4f46e5] text-white'
+                    : 'text-[#cbd5e1] hover:bg-white/[0.06] hover:text-white',
+                )
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
         </nav>
 
         <div className="flex flex-wrap items-center gap-2.5 border-t border-white/[0.08] pt-3 md:mt-auto md:pt-3.5">
