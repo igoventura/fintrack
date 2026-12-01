@@ -52,8 +52,8 @@ only the assets it references — never the whole repo.
    screens, flows, and the API contract before writing real code.
 2. Open the part doc (`parts/<NN>-<name>.md`) and follow its **Start (kickoff)** block.
 3. Read the **Context** assets it links (only those).
-4. Verify the **Inputs** (preconditions) exist; implement the tasks; satisfy the **Outputs**
-   (contracts).
+4. Verify the **Inputs** (preconditions) exist; implement the tasks, matching the mockup screens
+   and flows; satisfy the **Outputs** (contracts).
 5. Verify acceptance criteria, then mark the part done (tracker + Status line).
 
 ## Session handoff
@@ -85,14 +85,31 @@ When a part is worked on or completed, update **both**:
 1. Its row in the tracker table above (`⬜` → `🔵` → `✅`).
 2. The `Status` line at the top of its doc in `parts/`.
 
+## Convention: match the mockup
+
+[`mockup/`](../mockup/index.html) is the **UI/UX contract**, not just an API sketch. Frontend work
+must reproduce the corresponding screen:
+
+- the shared shell: dark left sidebar with brand, **Viewing** context switcher, vertical nav and the
+  user block (avatar, name/e-mail, sign out);
+- page structure: header + muted subtitle, page actions row, stat cards, cards, table wrappers,
+  empty/error states and forms;
+- the mockup's routes, labels and flows, including the responsive behavior (the sidebar collapses
+  to a top bar on narrow screens).
+
+Before marking a UI task done, open the mockup and the implementation side by side and fix visible
+differences. If a deviation is intentional (for example a screen that ships in a later part), record
+it in [`assets/decisions.md`](assets/decisions.md).
+
 ## Session kickoff (canonical)
 
 This block is repeated at the top of every part doc so a fresh session always starts the same way:
 
 1. Open [`PROJECT.md`](PROJECT.md) and confirm prior parts are ✅ in the tracker.
-2. Read the **Context** assets linked in this part doc (only those).
+2. Read the **Context** assets linked in this part doc (only those), then open the matching
+   screen(s) in [`mockup/`](../mockup/index.html).
 3. `git checkout main && git pull`; verify the **Inputs** (preconditions) actually exist.
-4. Implement the tasks; keep changes within this part's scope.
+4. Implement the tasks; match the mockup's layout and flows; keep changes within this part's scope.
 5. Mark the part ✅ in the tracker and in this doc's Status line; commit.
 
 ## Drift convention

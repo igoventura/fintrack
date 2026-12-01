@@ -6,9 +6,10 @@
 ## Start (kickoff)
 
 1. Open [`../PROJECT.md`](../PROJECT.md); confirm prior parts are ✅.
-2. Read the **Context** assets below (only those).
+2. Read the **Context** assets below (only those), then open the matching screen(s) in
+   [`../../mockup/index.html`](../../mockup/index.html).
 3. `git checkout main && git pull`; verify the **Inputs** exist.
-4. Implement the tasks; keep within this part's scope.
+4. Implement the tasks; match the mockup's layout and flows; keep within this part's scope.
 5. Mark ✅ in the tracker + this doc's Status line; commit.
 
 ## Goal

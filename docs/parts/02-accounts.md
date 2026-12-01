@@ -5,9 +5,10 @@
 ## Start (kickoff)
 
 1. Open [`../PROJECT.md`](../PROJECT.md); confirm prior parts are ✅.
-2. Read the **Context** assets below (only those).
+2. Read the **Context** assets below (only those), then open the matching screen(s) in
+   [`../../mockup/index.html`](../../mockup/index.html).
 3. `git checkout main && git pull`; verify the **Inputs** exist.
-4. Implement the tasks; keep within this part's scope.
+4. Implement the tasks; match the mockup's layout and flows; keep within this part's scope.
 5. Mark ✅ in the tracker + this doc's Status line; commit.
 
 ## Goal
@@ -61,6 +62,10 @@ Manage accounts and credit cards (personal scope; household scope lands in part 
 - **Frontend**: app layout/nav; accounts list; create/edit form (`type`, `creditLimit`, money parsed
   to minor units); detail page with balance/limit cards and a read-only credit-card panel; delete
   confirmations on list and detail.
+- **Mockup parity**: the shared shell now matches `mockup/` (dark left sidebar with brand, Viewing
+  switcher, vertical nav and user block), with mockup-aligned theme tokens (indigo primary,
+  light-blue-gray background), page headers/actions and table styling. Future frontend work must
+  follow the same convention (see `PROJECT.md`).
 - **Verified** with local Supabase + `go run`: migration applied, CRUD round-trip, a second user
   sees an empty list and gets `404` on GET/PATCH of the first user's account, invalid currency gets
   `400`, and a soft delete hides the row while keeping `deleted_at`. Browser (in-app Chromium):

@@ -243,3 +243,8 @@ Iterate on the UX until every flow feels right. This is the whole point — chan
   - The Go backend implements the `store` function signatures + `assets/api.md`.
 - Each screen maps to a part (table above) — start the corresponding part using the screen as its
   acceptance target.
+
+**Frontend definition of done:** the React screen must match its mockup counterpart — the shared
+sidebar shell, page header/actions, cards, tables, forms, empty/error states and responsive
+behavior. Compare the mockup and the running app in a browser before marking the part done; record
+any intentional deviation in [`../assets/decisions.md`](../assets/decisions.md).
