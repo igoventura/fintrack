@@ -66,7 +66,7 @@ Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.
 |-------|-----|--------|
 | Prep — Mocked interface | [prep/mockup.md](prep/mockup.md) | ✅ done |
 | Part 00 — Scaffold & tooling | [parts/00-scaffold.md](parts/00-scaffold.md) | ✅ done |
-| Part 01 — Authentication | [parts/01-auth.md](parts/01-auth.md) | ⬜ not started |
+| Part 01 — Authentication | [parts/01-auth.md](parts/01-auth.md) | ✅ done |
 | Part 02 — Accounts CRUD | [parts/02-accounts.md](parts/02-accounts.md) | ⬜ not started |
 | Part 03 — Transactions CRUD | [parts/03-transactions.md](parts/03-transactions.md) | ⬜ not started |
 | Part 04 — Households & sharing | [parts/04-households.md](parts/04-households.md) | ⬜ not started |
@@ -101,11 +101,15 @@ rules, stack choice), update the relevant asset **and** add a note to
 
 ## Open items
 
-See [`assets/decisions.md`](assets/decisions.md) for the full list and rationale. One item is still
-open:
+See [`assets/decisions.md`](assets/decisions.md) for the full list and rationale. Two items are
+still open:
 
 1. **Pluggy app** — create it at the Part 05 kickoff to get `CLIENT_ID`/`CLIENT_SECRET` (sandbox
    connectors are automatic). Deferred; nothing before Part 05 depends on it.
+2. **Google OAuth client** — create it in Google Cloud (redirect
+   `http://127.0.0.1:54321/auth/v1/callback`) and add the id/secret to `.env`; the config is
+   committed with `env()` references, so the stack boots without it and e-mail/password covers the
+   local JWT path.
 
 Resolved on 2026-11-30: local Supabase (`supabase start`) for dev Auth + Postgres (Docker via
 Rancher Desktop; compose runs `backend` + `frontend` only); open finance behind an

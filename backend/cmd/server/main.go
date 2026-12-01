@@ -14,8 +14,12 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/igoventura/fintrack/backend/internal/api"
+	"github.com/igoventura/fintrack/backend/internal/api/middleware"
+	"github.com/igoventura/fintrack/backend/internal/auth"
 	"github.com/igoventura/fintrack/backend/internal/config"
 	"github.com/igoventura/fintrack/backend/internal/logging"
+	"github.com/igoventura/fintrack/backend/internal/store"
+	"github.com/igoventura/fintrack/backend/migrations"
 )
 
 func main() {
@@ -35,10 +39,40 @@ func run() error {
 	logger := logging.New(cfg.Level(), slog.String("env", cfg.Env))
 	startedAt := time.Now().UTC()
 
+	// Startup work (DB connect, migrations, JWKS config) happens before the
+	// listener so a misconfigured deploy fails fast.
+	startCtx, cancelStart := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancelStart()
+
+	db, err := store.Open(startCtx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	if err := db.Migrate(startCtx, migrations.FS); err != nil {
+		return err
+	}
+	logger.Info("database ready")
+
+	verifier, err := auth.NewVerifier(auth.VerifierConfig{
+		Issuer:      cfg.SupabaseJWTIssuer,
+		Audience:    cfg.SupabaseJWTAudience,
+		JWKSURL:     cfg.JWKSURL(),
+		HS256Secret: cfg.SupabaseJWTSecret,
+	})
+	if err != nil {
+		return err
+	}
+
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	router := api.NewRouter(logger, startedAt)
+	router := api.NewRouter(api.RouterConfig{
+		Logger:         logger,
+		StartedAt:      startedAt,
+		AuthMiddleware: middleware.Auth(verifier, db),
+	})
 
 	srv := &http.Server{
 		Addr:              cfg.Addr(),

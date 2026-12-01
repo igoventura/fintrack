@@ -18,6 +18,9 @@ services:
       # Docker Desktop and Rancher Desktop resolve host.docker.internal to the
       # host, where `supabase start` publishes Postgres on 54322.
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@host.docker.internal:54322/postgres}
+      SUPABASE_URL: ${SUPABASE_URL:-http://host.docker.internal:54321}
+      # Tokens name the public Supabase URL; the backend reaches it internally.
+      SUPABASE_JWT_ISSUER: ${SUPABASE_JWT_ISSUER:-http://127.0.0.1:54321/auth/v1}
     ports:
       - "${BACKEND_PORT:-8080}:8080"
     extra_hosts:

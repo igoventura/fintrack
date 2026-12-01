@@ -20,12 +20,21 @@ type Config struct {
 	// LogLevel is a slog level: debug | info | warn | error.
 	LogLevel string
 
-	// DatabaseURL is the Postgres connection string. Optional until the store
-	// lands (Part 02); parsed and validated as far as possible here.
+	// DatabaseURL is the Postgres connection string (Supabase local port 54322).
 	DatabaseURL string
-	// SupabaseURL is the Supabase project URL used for JWT (JWKS) verification.
-	// Optional until auth lands (Part 01).
+
+	// SupabaseURL is the Supabase project URL reachable from the backend. It is
+	// used to derive the JWKS endpoint.
 	SupabaseURL string
+	// SupabaseJWTIssuer must match the token `iss` claim. Defaults to
+	// SupabaseURL + /auth/v1; override when the public URL differs (for example
+	// inside Docker, where Supabase is reached via host.docker.internal but the
+	// issued tokens name 127.0.0.1).
+	SupabaseJWTIssuer string
+	// SupabaseJWTAudience is the expected `aud` claim (Supabase: authenticated).
+	SupabaseJWTAudience string
+	// SupabaseJWTSecret enables the legacy HS256 fallback when set.
+	SupabaseJWTSecret string
 
 	// ReadHeaderTimeout guards against slow-client attacks.
 	ReadHeaderTimeout time.Duration
@@ -35,14 +44,19 @@ type Config struct {
 
 // Load reads the environment and returns a validated Config.
 func Load() (Config, error) {
+	supabaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/")
+
 	cfg := Config{
-		Env:               getenv("APP_ENV", "development"),
-		Port:              getenv("PORT", "8080"),
-		LogLevel:          strings.ToLower(getenv("LOG_LEVEL", "info")),
-		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		SupabaseURL:       strings.TrimRight(os.Getenv("SUPABASE_URL"), "/"),
-		ReadHeaderTimeout: 10 * time.Second,
-		ShutdownTimeout:   10 * time.Second,
+		Env:                 getenv("APP_ENV", "development"),
+		Port:                getenv("PORT", "8080"),
+		LogLevel:            strings.ToLower(getenv("LOG_LEVEL", "info")),
+		DatabaseURL:         strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		SupabaseURL:         supabaseURL,
+		SupabaseJWTIssuer:   strings.TrimRight(getenv("SUPABASE_JWT_ISSUER", supabaseURL+"/auth/v1"), "/"),
+		SupabaseJWTAudience: getenv("SUPABASE_JWT_AUDIENCE", "authenticated"),
+		SupabaseJWTSecret:   strings.TrimSpace(os.Getenv("SUPABASE_JWT_SECRET")),
+		ReadHeaderTimeout:   10 * time.Second,
+		ShutdownTimeout:     10 * time.Second,
 	}
 
 	if _, err := strconv.Atoi(cfg.Port); err != nil {
@@ -57,6 +71,15 @@ func Load() (Config, error) {
 
 	if _, err := parseLevel(cfg.LogLevel); err != nil {
 		return Config{}, err
+	}
+
+	// Part 01 made persistence and auth mandatory: every /api/v1 route needs a
+	// provisioned user, and the health endpoints stay unauthenticated.
+	if cfg.DatabaseURL == "" {
+		return Config{}, fmt.Errorf("DATABASE_URL is required")
+	}
+	if cfg.SupabaseURL == "" {
+		return Config{}, fmt.Errorf("SUPABASE_URL is required")
 	}
 
 	if v := os.Getenv("HTTP_SHUTDOWN_TIMEOUT"); v != "" {
@@ -84,6 +107,9 @@ func (c Config) IsProduction() bool { return c.Env == "production" }
 
 // Addr is the HTTP listen address.
 func (c Config) Addr() string { return ":" + c.Port }
+
+// JWKSURL is the Supabase JSON Web Key Set endpoint.
+func (c Config) JWKSURL() string { return c.SupabaseURL + "/auth/v1/.well-known/jwks.json" }
 
 func getenv(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {

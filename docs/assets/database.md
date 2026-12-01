@@ -25,6 +25,10 @@ touching persistence.
 | display_name | text | |
 | created_at / updated_at | timestamptz | |
 
+- Rows are auto-provisioned by the API on the first authenticated request: `supabase_id` is the
+  JWT `sub`, `email`/`display_name` are mirrored from the token. The table is created by the
+  backend's embedded goose migrations at startup.
+
 ### households
 
 | column | type | notes |

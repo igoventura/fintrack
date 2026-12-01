@@ -1,6 +1,6 @@
 # Part 01 — Authentication
 
-> Status: ⬜ not started · Depends on: 00
+> Status: ✅ done · Depends on: 00
 
 ## Start (kickoff)
 
@@ -36,17 +36,17 @@ Google sign-in via Supabase Auth; backend verifies the JWT and auto-provisions u
 
 ## Tasks
 
-- [ ] `supabase init` (commit `supabase/config.jsonc`), `supabase start` (Windows + Rancher
+- [x] `supabase init` (commit `supabase/config.jsonc`), `supabase start` (Windows + Rancher
       Desktop 2: `supabase start -x studio` — see architecture → Local dev); set `auth.site_url`
       and `auth.additional_redirect_urls` for `http://localhost:5173`, enable
       `auth.external.google` (secret via `env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)`; local Google
       sign-in also needs `skip_nonce_check: true`). Keep email/password enabled for dev testing.
-- [ ] Frontend: Supabase client, sign-in button, session persistence, protected route, sign-out.
-- [ ] Backend: auth middleware verifying the Supabase JWT via JWKS (issuer/audience; HS256
+- [x] Frontend: Supabase client, sign-in button, session persistence, protected route, sign-out.
+- [x] Backend: auth middleware verifying the Supabase JWT via JWKS (issuer/audience; HS256
       fallback), extracting `sub` and `email`.
-- [ ] Backend: auto-provision `users` row on first authenticated request.
-- [ ] `GET /api/v1/me` returns the current user.
-- [ ] Migration: `users` table.
+- [x] Backend: auto-provision `users` row on first authenticated request.
+- [x] `GET /api/v1/me` returns the current user.
+- [x] Migration: `users` table.
 
 ## Acceptance criteria
 
@@ -55,3 +55,24 @@ Google sign-in via Supabase Auth; backend verifies the JWT and auto-provisions u
 - Sign-out clears the session.
 - `supabase start` boots the local stack and the backend verifies its JWTs without extra config
   (`-x studio` on Windows + Rancher Desktop 2 is acceptable).
+
+## Result (verified)
+
+- **Supabase:** `supabase start -x studio` boots; `auth.site_url` is `http://localhost:5173`,
+  redirect URLs cover `localhost`/`127.0.0.1` on 5173; Google is enabled with `env()` client
+  id/secret references and `skip_nonce_check: true`. The stack serves an ES256 JWKS at
+  `/auth/v1/.well-known/jwks.json`; local tokens use `iss=http://127.0.0.1:54321/auth/v1` and
+  `aud=authenticated`.
+- **Backend:** embedded goose migration `00001_users.sql` applies at startup; `GET /api/v1/me`
+  returns `401 UNAUTHENTICATED` without a token, and with a token verifies the JWT via JWKS,
+  upserts the `users` row (`supabase_id` = `sub`) and returns `{ id, email, displayName }`. Verified
+  with `go run` (127.0.0.1) and inside compose (`host.docker.internal` JWKS + issuer override), and
+  the access log carries `user_id`. `go test ./...` + `golangci-lint run ./...` clean.
+- **Frontend:** signed-out visits to `/` redirect to `/login`; e-mail/password sign-in (dev path,
+  keeps confirmations off) authenticates, the `/me` card renders, the session survives a reload,
+  sign-out clears the stored session and `/` bounces back to `/login`; Google button wired to
+  `signInWithOAuth`. `bun run lint`, `bun run format:check`, `bun run build` clean; no browser
+  console errors.
+- **Not exercised:** a real Google round-trip — no OAuth client id/secret exists yet (Google Cloud
+  → OAuth client, redirect `http://127.0.0.1:54321/auth/v1/callback`). E-mail/password proves the
+  same token → `/me` path; add the credentials to `.env` and restart Supabase to complete it.

@@ -1,7 +1,9 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,11 +12,40 @@ import (
 	"time"
 
 	"github.com/igoventura/fintrack/backend/internal/api"
+	"github.com/igoventura/fintrack/backend/internal/api/middleware"
+	"github.com/igoventura/fintrack/backend/internal/auth"
+	"github.com/igoventura/fintrack/backend/internal/store"
 )
 
+type stubVerifier struct {
+	claims auth.Claims
+	err    error
+}
+
+func (s stubVerifier) Verify(context.Context, string) (auth.Claims, error) {
+	return s.claims, s.err
+}
+
+type stubUsers struct {
+	user store.User
+	err  error
+}
+
+func (s stubUsers) EnsureUser(context.Context, string, string, string) (store.User, error) {
+	return s.user, s.err
+}
+
 func newServer() *httptest.Server {
+	return newServerWithAuth(stubVerifier{err: errors.New("unauthenticated")}, stubUsers{})
+}
+
+func newServerWithAuth(verifier middleware.TokenVerifier, users middleware.UserProvisioner) *httptest.Server {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return httptest.NewServer(api.NewRouter(logger, time.Now()))
+	return httptest.NewServer(api.NewRouter(api.RouterConfig{
+		Logger:         logger,
+		StartedAt:      time.Now(),
+		AuthMiddleware: middleware.Auth(verifier, users),
+	}))
 }
 
 func TestHealth(t *testing.T) {
@@ -74,5 +105,68 @@ func TestUnknownRouteReturnsErrorEnvelope(t *testing.T) {
 	}
 	if body.Error.Code != "NOT_FOUND" {
 		t.Errorf("error.code = %q, want NOT_FOUND", body.Error.Code)
+	}
+}
+
+func TestMeRequiresAuthentication(t *testing.T) {
+	srv := newServer()
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/me")
+	if err != nil {
+		t.Fatalf("GET /api/v1/me: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", resp.StatusCode)
+	}
+
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Error.Code != "UNAUTHENTICATED" {
+		t.Errorf("error.code = %q, want UNAUTHENTICATED", body.Error.Code)
+	}
+}
+
+func TestMeReturnsAuthenticatedUser(t *testing.T) {
+	srv := newServerWithAuth(
+		stubVerifier{claims: auth.Claims{Subject: "sub-1", Email: "igo@example.com"}},
+		stubUsers{user: store.User{ID: "u-1", SupabaseID: "sub-1", Email: "igo@example.com", DisplayName: "Igo"}},
+	)
+	defer srv.Close()
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/me", nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer token")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET /api/v1/me: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	var body struct {
+		ID          string `json:"id"`
+		Email       string `json:"email"`
+		DisplayName string `json:"displayName"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.ID != "u-1" || body.Email != "igo@example.com" || body.DisplayName != "Igo" {
+		t.Errorf("body = %+v", body)
 	}
 }

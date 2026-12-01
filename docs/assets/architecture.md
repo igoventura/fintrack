@@ -87,10 +87,11 @@ fintrack/
 1. Frontend: `supabase.auth.signInWithOAuth({ provider: "google" })`.
 2. Supabase returns a session (JWT access + refresh token); client stores and refreshes.
 3. Frontend sends `Authorization: Bearer <token>` on every API call.
-4. Backend middleware verifies the JWT via Supabase **JWKS** (cached keys, issuer/audience
-   checked); the legacy HS256 project secret is a fallback. Extracts `sub` and `email`.
-5. Backend resolves `sub` → `User`; auto-provisions if missing.
-6. Request proceeds with `user` in context.
+4. Backend middleware verifies the JWT via Supabase **JWKS** (keys fetched lazily, cached 15 min,
+   and refetched when an unknown `kid` appears; issuer/audience checked); the legacy HS256
+   project secret is a fallback. Extracts `sub`, `email` and the display name from the token.
+5. Backend resolves `sub` → `User`; auto-provisions (upserts) the row if missing.
+6. Request proceeds with `user` in context; the access log includes `user_id`.
 
 ## Open finance flow (provider adapter)
 
@@ -183,6 +184,14 @@ The Supabase project config lives in `supabase/config.jsonc` (committed), so `su
 works from a clean clone. The Vite dev server proxies `/api` to the backend service, so the
 browser calls `/api/health` (alias of `/health`). Toolchain (Go + bun + Supabase CLI +
 golangci-lint) is pinned in `mise.toml`; run `mise install` to provision local SDKs.
+
+Part 01 made persistence and auth mandatory: the backend needs `DATABASE_URL` and `SUPABASE_URL`,
+runs the embedded goose migrations on startup, and verifies tokens against the project JWKS.
+Supabase tokens name the **public** issuer (`http://127.0.0.1:54321/auth/v1`), so inside Docker the
+compose file sets `SUPABASE_JWT_ISSUER` while `SUPABASE_URL` (JWKS fetch) stays on
+`host.docker.internal`. Google OAuth needs a client id/secret (redirect URI
+`http://127.0.0.1:54321/auth/v1/callback`) in `.env`; without it, sign in with the e-mail/password
+form kept enabled for local dev.
 
 Checks:
 

@@ -4,8 +4,9 @@ Personal finance tracker with bank sync behind a provider adapter ([Pluggy.ai](h
 v1) and account reconciliation. Multi-user (personal + shared household accounts), multi-currency
 (native currency per account, no FX conversion in v1).
 
-> **Status:** Part 00 (scaffold & tooling) done — backend + frontend run in Docker. Features land
-> part by part; see the tracker in [`docs/PROJECT.md`](docs/PROJECT.md).
+> **Status:** Part 01 (authentication) done — Google/e-mail sign-in through Supabase, JWT-verified
+> API with auto-provisioned users. Features land part by part; see the tracker in
+> [`docs/PROJECT.md`](docs/PROJECT.md).
 
 ## Quickstart
 
@@ -20,6 +21,12 @@ docker compose up --build    # backend + frontend
 
 - Frontend: <http://localhost:5173> — Vite proxies `/api` to the backend.
 - Backend health: <http://localhost:8080/health> (also exposed at `/api/health`).
+- **Sign in** with Google once `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID`/`_SECRET` are in `.env`
+  (redirect URI `http://127.0.0.1:54321/auth/v1/callback`); e-mail/password is enabled for local
+  dev. Protected API calls use the Supabase access token; `GET /api/v1/me` is the smoke test.
+- The backend applies the embedded goose migrations and verifies tokens against the Supabase
+  JWKS on startup; inside Docker, `SUPABASE_JWT_ISSUER` keeps the public issuer while
+  `SUPABASE_URL` uses `host.docker.internal`.
 
 Windows + Rancher Desktop 2 cannot mount Supabase Studio's snippets bind, so `-x studio` is used
 locally; Auth, Postgres and Mailpit still run. See

@@ -36,6 +36,11 @@
 | Soft-delete indexes | partial unique indexes include `deleted_at IS NULL` | re-syncing after a soft delete must not collide with the old row |
 | Connections | `connection_id` on accounts + investments; `DELETE /api/v1/connections/:id` disconnects (keeps data); owner (personal/household) chosen at connect | traceability, clean disconnect, and explicit sharing destination |
 | JWT verification | verify via Supabase JWKS (cached) with issuer/audience; HS256 secret as fallback | Supabase now issues asymmetric signing keys by default |
+| JWKS verifier | `internal/auth`: `golang-jwt/jwt/v5` + lazy JWKS fetch (15m cache, refetch on unknown `kid`); RSA/EC keys, HS256 fallback | avoids a blocking JWKS fetch at boot and survives key rotation |
+| JWT issuer config | `SUPABASE_JWT_ISSUER` is separate from `SUPABASE_URL` | the backend reaches Supabase at `host.docker.internal` in Docker, but tokens name the public `127.0.0.1` issuer |
+| Migrations at startup | embedded goose FS (`backend/migrations`) applied by the API on boot | a container migrates itself; no extra tooling or bind mounts |
+| User provisioning | upsert `users` on every authenticated request (`supabase_id` = JWT `sub`) | first request creates the row; later requests refresh `email`/`display_name` |
+| Dev sign-in | login page offers e-mail/password alongside Google; confirmations stay off locally | Google credentials are optional to boot and to exercise the JWT path |
 | Reconciliation matching | `suggested` always has a manual candidate; auto-match only when exactly one candidate; ignore is reversible | fewer false auto-matches; users can undo an ignore |
 | Frontend tooling | ESLint 10 (flat config) + Prettier; TypeScript pinned to 6.x | `typescript-eslint` does not support the TS 7 native port yet, so the scaffold's TS 7 pin was lowered; ESLint owns correctness, Prettier owns formatting |
 | Backend tooling | golangci-lint v2 via mise; config in `backend/.golangci.yml` | one lint entry point; gofmt/goimports run as formatters |
@@ -48,6 +53,11 @@
    once). Deferred to the Part 05 kickoff; nothing else blocks it. Sandbox connectors are
    automatic once an app exists (test creds `user-ok`/`password-ok`, MFA `123456`; `user-*`
    variants simulate error/edge statuses).
+2. **Google OAuth client** — create it in the Google Cloud console (OAuth client, authorized
+   redirect URI `http://127.0.0.1:54321/auth/v1/callback`) and put the id/secret in `.env` as
+   `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID`/`_SECRET`. `supabase/config.jsonc` already references
+   them via `env()`; the local stack boots without them, but a real Google round-trip cannot be
+   exercised. E-mail/password sign-in covers the JWT path meanwhile.
 
 ## Resolved (2026-11-30)
 

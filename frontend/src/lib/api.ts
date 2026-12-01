@@ -2,6 +2,8 @@
 // reverse proxy in deploy) forwards it to the Go backend.
 // Error shape follows docs/assets/api.md: { "error": { "code", "message" } }.
 
+import { supabase } from './supabase'
+
 export const API_BASE = import.meta.env.VITE_API_BASE ?? '/api'
 
 interface ErrorEnvelope {
@@ -33,12 +35,19 @@ function parseError(raw: string, status: number): ApiError {
   }
 }
 
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       Accept: 'application/json',
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(await authHeaders()),
       ...init.headers,
     },
   })
@@ -59,6 +68,13 @@ export interface HealthResponse {
   uptime: string
 }
 
+export interface User {
+  id: string
+  email: string
+  displayName: string
+}
+
 export const api = {
   health: () => request<HealthResponse>('/health'),
+  me: () => request<User>('/v1/me'),
 }
