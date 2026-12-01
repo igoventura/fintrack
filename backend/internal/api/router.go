@@ -23,6 +23,9 @@ type RouterConfig struct {
 	Categories     handler.CategoryStore
 	Transfers      handler.TransferStore
 	Households     handler.HouseholdStore
+	Connections    handler.ConnectionStore
+	Investments    handler.InvestmentStore
+	Syncer         handler.ConnectionSyncer
 }
 
 // NewRouter builds the Gin engine with global middleware and routes.
@@ -46,6 +49,15 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 	if cfg.Households == nil {
 		panic("api: Households store is required")
 	}
+	if cfg.Connections == nil {
+		panic("api: Connections store is required")
+	}
+	if cfg.Investments == nil {
+		panic("api: Investments store is required")
+	}
+	if cfg.Syncer == nil {
+		panic("api: Syncer is required")
+	}
 
 	r := gin.New()
 	r.Use(middleware.RequestID())
@@ -61,9 +73,21 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 	// same endpoint is reachable from the browser and from Docker healthchecks.
 	r.GET("/api/health", health)
 
+	// Provider webhooks are authenticated by provider HMAC signature, not user JWT.
+	r.POST("/api/v1/webhooks/malvo", handler.HandleWebhook(cfg.Connections, cfg.Syncer))
+
 	v1 := r.Group("/api/v1")
 	v1.Use(cfg.AuthMiddleware)
 	v1.GET("/me", handler.Me())
+
+	connections := v1.Group("/connections")
+	connections.POST("/connect-token", handler.CreateConnectToken(cfg.Syncer))
+	connections.GET("", handler.ListConnections(cfg.Connections))
+	connections.POST("", handler.CreateConnection(cfg.Connections, cfg.Households, cfg.Syncer))
+	connections.POST("/:id/sync", handler.SyncConnection(cfg.Connections, cfg.Syncer))
+	connections.DELETE("/:id", handler.DisconnectConnection(cfg.Connections, cfg.Syncer))
+
+	v1.GET("/investments", handler.ListInvestments(cfg.Investments, cfg.Households))
 
 	accounts := v1.Group("/accounts")
 	accounts.GET("", handler.ListAccounts(cfg.Accounts, cfg.Households))

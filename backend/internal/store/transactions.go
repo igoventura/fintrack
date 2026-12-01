@@ -514,6 +514,78 @@ func deleteTransferPair(ctx context.Context, tx pgx.Tx, transferID string) error
 	return nil
 }
 
+// SyncedTransactionFields are the fields upserted during open-finance sync.
+type SyncedTransactionFields struct {
+	AccountID   string
+	ExternalID  string
+	Amount      int64
+	Currency    string
+	Date        string
+	Description *string
+	Type        string
+	Status      string
+	PostedAt    *time.Time
+	Installment *Installment
+}
+
+// UpsertSyncedTransaction inserts or updates a synced transaction idempotently
+// using the natural key (account_id, external_id) where source='synced'.
+func (s *Store) UpsertSyncedTransaction(ctx context.Context, f SyncedTransactionFields) (Transaction, error) {
+	var instNum, instTotal *int
+	var instTotalAmt *int64
+	var instGroupID, billID *string
+	if f.Installment != nil {
+		n := f.Installment.Number
+		t := f.Installment.Total
+		instNum = &n
+		instTotal = &t
+		instTotalAmt = f.Installment.TotalAmount
+		instGroupID = f.Installment.GroupID
+		billID = f.Installment.BillID
+	}
+
+	query := `INSERT INTO transactions AS t (
+			account_id, amount, currency, date, description,
+			type, status, source, external_id, posted_at,
+			installment_number, installment_total, installment_total_amount,
+			installment_group_id, external_bill_id
+		)
+		VALUES (
+			$1, $2, $3, $4::date, $5,
+			$6, $7, 'synced', $8, $9,
+			$10, $11, $12,
+			$13, $14
+		)
+		ON CONFLICT (account_id, external_id) WHERE source = 'synced' AND external_id IS NOT NULL AND deleted_at IS NULL
+		DO UPDATE SET
+			amount = EXCLUDED.amount,
+			currency = EXCLUDED.currency,
+			date = EXCLUDED.date,
+			description = EXCLUDED.description,
+			type = EXCLUDED.type,
+			status = EXCLUDED.status,
+			posted_at = COALESCE(EXCLUDED.posted_at, t.posted_at),
+			installment_number = EXCLUDED.installment_number,
+			installment_total = EXCLUDED.installment_total,
+			installment_total_amount = EXCLUDED.installment_total_amount,
+			installment_group_id = EXCLUDED.installment_group_id,
+			external_bill_id = EXCLUDED.external_bill_id,
+			updated_at = now()
+		RETURNING ` + transactionColumns
+
+	var row transactionRow
+	err := s.pool.QueryRow(ctx, query,
+		f.AccountID, f.Amount, f.Currency, f.Date, f.Description,
+		f.Type, f.Status, f.ExternalID, f.PostedAt,
+		instNum, instTotal, instTotalAmt,
+		instGroupID, billID,
+	).Scan(row.dests()...)
+	if err != nil {
+		return Transaction{}, fmt.Errorf("upsert synced transaction: %w", err)
+	}
+	return row.transaction(), nil
+}
+
 func tagsArg(tags []string) []string {
 	if tags == nil {
 		return []string{}

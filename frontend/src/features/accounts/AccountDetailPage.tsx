@@ -182,7 +182,7 @@ export function AccountDetailPage() {
               {account.type === 'credit_card' ? 'Balance (debt)' : 'Balance'}
             </CardDescription>
             <CardTitle className="text-xl tabular-nums">
-              {formatMoney(account.balance, account.currency)}
+              <Amount minor={account.balance} currency={account.currency} />
             </CardTitle>
           </CardHeader>
         </Card>
@@ -311,8 +311,13 @@ export function AccountDetailPage() {
                     <tr key={transaction.id} className="align-middle hover:bg-muted/60">
                       <td className="px-3 py-2.5 whitespace-nowrap">{transaction.date}</td>
                       <td className="px-3 py-2.5">
-                        {transaction.description || '—'}
+                        <span>{transaction.description || '—'}</span>
                         <InstallmentBadge installment={transaction.installment} />
+                        {transaction.source === 'synced' ? (
+                          <Badge variant="secondary" className="ml-1.5 text-[11px]">
+                            synced
+                          </Badge>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2.5">{categoryName(transaction.categoryId)}</td>
                       <td className="px-3 py-2.5">

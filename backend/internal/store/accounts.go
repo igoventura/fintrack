@@ -44,7 +44,7 @@ type Account struct {
 	OwnerHouseholdID  *string     `json:"ownerHouseholdId"`
 	Source            string      `json:"source"`
 	ExternalAccountID *string     `json:"externalAccountId"`
-	// ConnectionID is part of the API contract but its column arrives in Part 05.
+	// ConnectionID links synced accounts to their open-finance connection.
 	ConnectionID *string   `json:"connectionId"`
 	Status       string    `json:"status"`
 	CreatedAt    time.Time `json:"-"`
@@ -62,11 +62,24 @@ type AccountFields struct {
 	Balance       int64
 }
 
+// SyncedAccountFields are the fields upserted during open-finance sync.
+type SyncedAccountFields struct {
+	ExternalAccountID string
+	ConnectionID      string
+	Name              string
+	Type              string
+	Currency          string
+	Institution       *string
+	AccountNumber     *string
+	Balance           int64
+	CreditCard        *CreditCard
+}
+
 const accountColumns = `id, name, type, currency, institution, account_number,
 	credit_limit, credit_brand, credit_level, available_credit_limit,
 	balance_due_date, balance_close_date, minimum_payment, balance,
 	owner_type, owner_user_id, owner_household_id, source,
-	external_account_id, status, created_at, updated_at`
+	external_account_id, connection_id, status, created_at, updated_at`
 
 type accountRow struct {
 	id                string
@@ -88,6 +101,7 @@ type accountRow struct {
 	ownerHouseholdID  sql.NullString
 	source            string
 	externalAccountID sql.NullString
+	connectionID      sql.NullString
 	status            string
 	createdAt         time.Time
 	updatedAt         time.Time
@@ -99,7 +113,7 @@ func (r *accountRow) dests() []any {
 		&r.creditLimit, &r.creditBrand, &r.creditLevel, &r.availableLimit,
 		&r.balanceDueDate, &r.balanceCloseDate, &r.minimumPayment, &r.balance,
 		&r.ownerType, &r.ownerUserID, &r.ownerHouseholdID, &r.source,
-		&r.externalAccountID, &r.status, &r.createdAt, &r.updatedAt,
+		&r.externalAccountID, &r.connectionID, &r.status, &r.createdAt, &r.updatedAt,
 	}
 }
 
@@ -118,6 +132,7 @@ func (r *accountRow) account() Account {
 		OwnerHouseholdID:  stringPtr(r.ownerHouseholdID),
 		Source:            r.source,
 		ExternalAccountID: stringPtr(r.externalAccountID),
+		ConnectionID:      stringPtr(r.connectionID),
 		Status:            r.status,
 		CreatedAt:         r.createdAt,
 		UpdatedAt:         r.updatedAt,
@@ -322,6 +337,70 @@ func (s *Store) DeleteAccount(ctx context.Context, id string) error {
 		return fmt.Errorf("commit delete account: %w", err)
 	}
 	return nil
+}
+
+// UpsertSyncedAccount inserts or updates a synced account idempotently using
+// the natural key (source='synced', external_account_id).
+func (s *Store) UpsertSyncedAccount(ctx context.Context, scope OwnerScope, f SyncedAccountFields) (Account, error) {
+	ownerType, ownerUserID, ownerHouseholdID := scope.OwnerColumns()
+
+	var creditLimit, availableLimit, minimumPayment *int64
+	var creditBrand, creditLevel, dueDate, closeDate *string
+	if f.Type == "credit_card" && f.CreditCard != nil {
+		creditLimit = f.CreditCard.Limit
+		creditBrand = f.CreditCard.Brand
+		creditLevel = f.CreditCard.Level
+		availableLimit = f.CreditCard.AvailableLimit
+		dueDate = f.CreditCard.DueDate
+		closeDate = f.CreditCard.CloseDate
+		minimumPayment = f.CreditCard.MinimumPayment
+	}
+
+	query := `INSERT INTO accounts (
+			name, type, currency, institution, account_number,
+			credit_limit, credit_brand, credit_level, available_credit_limit,
+			balance_due_date, balance_close_date, minimum_payment, balance,
+			owner_type, owner_user_id, owner_household_id,
+			source, external_account_id, connection_id, status
+		)
+		VALUES (
+			$1, $2, $3, $4, $5,
+			$6, $7, $8, $9,
+			$10::date, $11::date, $12, $13,
+			$14, $15, $16,
+			'synced', $17, $18, 'active'
+		)
+		ON CONFLICT (source, external_account_id) WHERE external_account_id IS NOT NULL AND deleted_at IS NULL
+		DO UPDATE SET
+			name = EXCLUDED.name,
+			type = EXCLUDED.type,
+			currency = EXCLUDED.currency,
+			institution = COALESCE(EXCLUDED.institution, accounts.institution),
+			account_number = COALESCE(EXCLUDED.account_number, accounts.account_number),
+			credit_limit = EXCLUDED.credit_limit,
+			credit_brand = EXCLUDED.credit_brand,
+			credit_level = EXCLUDED.credit_level,
+			available_credit_limit = EXCLUDED.available_credit_limit,
+			balance_due_date = EXCLUDED.balance_due_date,
+			balance_close_date = EXCLUDED.balance_close_date,
+			minimum_payment = EXCLUDED.minimum_payment,
+			balance = EXCLUDED.balance,
+			connection_id = EXCLUDED.connection_id,
+			updated_at = now()
+		RETURNING ` + accountColumns
+
+	var row accountRow
+	err := s.pool.QueryRow(ctx, query,
+		f.Name, f.Type, f.Currency, f.Institution, f.AccountNumber,
+		creditLimit, creditBrand, creditLevel, availableLimit,
+		dueDate, closeDate, minimumPayment, f.Balance,
+		ownerType, ownerUserID, ownerHouseholdID,
+		f.ExternalAccountID, f.ConnectionID,
+	).Scan(row.dests()...)
+	if err != nil {
+		return Account{}, fmt.Errorf("upsert synced account: %w", err)
+	}
+	return row.account(), nil
 }
 
 func creditLimitArg(f AccountFields) *int64 {

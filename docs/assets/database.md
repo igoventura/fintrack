@@ -187,9 +187,13 @@ touching it.
 | column | type | notes |
 |--------|------|-------|
 | id | uuid pk | |
-| user_id | uuid fk → users.id not null | |
+| user_id | uuid fk → users.id not null | connecting user |
+| provider | text not null default 'malvo' | adapter name (`malvo`, `mock`, …) |
 | external_item_id | text unique not null | provider item id |
 | institution_name | text | |
+| owner_type | text not null default 'user' | `user`/`household` (destination space for synced resources) |
+| owner_user_id | uuid fk → users.id null | when owner_type = user |
+| owner_household_id | uuid fk → households.id null | when owner_type = household |
 | status | text | `connected`/`syncing`/`error`/`disconnected` |
 | last_synced_at | timestamptz null | |
 | disconnected_at | timestamptz null | set by `DELETE /connections/:id` |

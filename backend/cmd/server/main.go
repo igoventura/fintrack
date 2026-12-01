@@ -18,6 +18,9 @@ import (
 	"github.com/igoventura/fintrack/backend/internal/auth"
 	"github.com/igoventura/fintrack/backend/internal/config"
 	"github.com/igoventura/fintrack/backend/internal/logging"
+	"github.com/igoventura/fintrack/backend/internal/openfinance"
+	"github.com/igoventura/fintrack/backend/internal/openfinance/malvo"
+	openfinancemock "github.com/igoventura/fintrack/backend/internal/openfinance/mock"
 	"github.com/igoventura/fintrack/backend/internal/store"
 	"github.com/igoventura/fintrack/backend/migrations"
 )
@@ -65,6 +68,20 @@ func run() error {
 		return err
 	}
 
+	var provider openfinance.Provider
+	switch cfg.OpenFinanceProvider {
+	case "mock":
+		provider = openfinancemock.New()
+	default:
+		provider = malvo.New(malvo.Config{
+			BaseURL:       cfg.MalvoBaseURL,
+			ClientID:      cfg.MalvoClientID,
+			ClientSecret:  cfg.MalvoClientSecret,
+			WebhookSecret: cfg.MalvoWebhookSecret,
+		})
+	}
+	syncer := openfinance.NewSyncService(provider, db)
+
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -77,6 +94,9 @@ func run() error {
 		Categories:     db,
 		Transfers:      db,
 		Households:     db,
+		Connections:    db,
+		Investments:    db,
+		Syncer:         syncer,
 	})
 
 	srv := &http.Server{

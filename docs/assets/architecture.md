@@ -22,7 +22,7 @@ the repo, auth, open finance, or infrastructure.
 | Server state | TanStack Query | |
 | Forms | React Hook Form + Zod | |
 | Client state | Zustand | light (auth, UI) |
-| Open finance | `openfinance.Provider` port + **Pluggy** adapter (v1) | read-only, Brazil; provider swappable |
+| Open finance | `openfinance.Provider` port + **Malvo** adapter (v1) | read-only, Brazil; provider swappable |
 | Deploy | Docker-first | docker-compose for dev |
 | Package manager | bun | frontend installs/scripts |
 | Toolchain | mise | `mise.toml`: go + bun + supabase + golangci-lint |
@@ -46,7 +46,7 @@ fintrack/
       accounts/ transactions/ categories/ households/
       reconcile/              # matching engine
       openfinance/            # provider-agnostic port + sync orchestration
-        pluggy/               # Pluggy adapter (v1)
+        malvo/                # Malvo adapter (v1)
       store/                  # pgx pool, sqlc queries, repositories
     migrations/               # goose SQL
     go.mod
@@ -73,7 +73,7 @@ fintrack/
  Go API (Gin)
     ├── auth middleware (verify Supabase JWT → user)
     ├── accounts / transactions / categories / households / reconcile
-    ├── openfinance (port + sync) ──► pluggy adapter ──► Pluggy.ai REST (read-only)
+    ├── openfinance (port + sync) ──► malvo adapter ──► Malvo REST (read-only)
     │                                                      ▲ webhooks (item updates)
     └── store (pgx/sqlc) ────────► PostgreSQL (Supabase)
 ```
@@ -95,48 +95,51 @@ fintrack/
 
 ## Open finance flow (provider adapter)
 
-`openfinance.Provider` is the port the rest of the backend depends on: create a connect token, list
-accounts/transactions/investments for an item, delete an item, and parse webhooks. The **Pluggy
-adapter** (`internal/openfinance/pluggy`) implements it; Pluggy JSON shapes, item statuses,
-`creditData` and `creditCardMetadata` never leave the adapter. Sync orchestration, idempotent
-upserts and reconciliation stay provider-neutral, so changing providers means writing one new
-adapter.
+`openfinance.Provider` is the port the rest of the backend depends on: create a connect token, get
+an item, list accounts/transactions/investments for an item, delete an item, and parse/verify
+webhooks. The **Malvo adapter** (`internal/openfinance/malvo`) implements it; Malvo JSON shapes,
+item statuses, `creditData` and `creditCardMetadata` never leave the adapter. Sync orchestration,
+idempotent upserts and reconciliation stay provider-neutral, so changing providers means writing
+one new adapter.
 
 **Connect:** user clicks "Connect bank" → backend asks the adapter for a short-lived connect token
-(Pluggy: exchange `CLIENT_ID`+`CLIENT_SECRET` for an `apiKey` at `POST https://api.pluggy.ai/auth`,
-valid 2h, then `POST /connect_token` with `X-API-KEY`, valid 30min) → frontend opens the provider
-widget with that token → user authenticates → the widget's `onSuccess` returns an item id →
-frontend `POST /api/v1/connections` (itemId + destination `ownerType`/`ownerId`) → backend stores
-the `Connection` and triggers an initial sync.
+(Malvo: exchange `MALVO_CLIENT_ID`+`MALVO_CLIENT_SECRET` for an `apiKey` at
+`POST https://api.malvo.io/auth`, valid 2h, then `POST /connect_token` with `X-API-KEY`, valid
+30min) → frontend opens the provider widget (`https://malvo.io/connect?token=...`) → user
+authenticates → the widget returns an item id → frontend `POST /api/v1/connections` (itemId +
+destination `ownerType`/`ownerId`) → backend stores the `Connection` and triggers an initial sync.
 
 The connection belongs to the connecting user; imported accounts and investments inherit the chosen
 destination owner (personal or a household the user belongs to). `DELETE /connections/:id`
-disconnects the item and stops future syncs while keeping imported data.
+disconnects the item (revoking at the provider best-effort) and stops future syncs while keeping
+imported data.
 
-**Sync (read-only):** the adapter lists accounts (Pluggy: `GET /accounts?itemId=…`) → upsert
+**Sync (read-only):** the adapter lists accounts (Malvo: `GET /accounts?itemId=…`) → upsert
 (including credit-card fields from `creditData` and `connection_id`); for each account list
-transactions (Pluggy: `GET /transactions?accountId=…`, paginated) → upsert (including installment
-fields from `creditCardMetadata`, and future-dated rows → `status=scheduled`); list investments
-(Pluggy: `GET /investments?itemId=…`) → upsert (with `connection_id`); then run reconciliation
-matching → update `Connection.status`/`last_synced_at`. Scheduled transactions are excluded from
-reconciliation until they post.
+transactions (Malvo: `GET /v2/transactions?accountId=…`, cursor-paginated) → upsert (including
+installment fields from `creditCardMetadata`, and future-dated rows → `status=scheduled`); list
+investments (Malvo: `GET /investments?itemId=…`) → upsert (with `connection_id`); then update
+`Connection.status`/`last_synced_at`. Scheduled transactions are excluded from reconciliation until
+they post.
 
 - **Amounts:** the provider returns signed decimal amounts in the account currency; the adapter
   converts to minor units at the boundary (`round(amount × 100)`, 2-decimal currencies only in v1
-  — see `decisions.md`). Investments carry `quantity` (decimal) plus `amount`/`balance` (minor
-  units).
+  — see `decisions.md`) and normalizes credit-card signs (Malvo credit-card purchases/debt are
+  positive upstream, negated to negative in Fintrack). Investments carry `quantity` (decimal) plus
+  `amount`/`balance` (minor units).
 - **Investments** are read-only in v1 (no manual CRUD); they are scoped by owner
   (`user`/`household`) like accounts and categories.
 - **Item status:** a connection is not necessarily ready when the widget closes. The adapter maps
-  provider statuses (Pluggy: `WAITING_USER_INPUT`, `ACCOUNT_NEEDS_ACTION`, `INVALID_CREDENTIALS`,
-  `PARTIAL_SUCCESS`) to `Connection.status` (`connected`/`syncing`/`error`/`disconnected`).
+  provider statuses (`WAITING_USER_INPUT`, `LOGIN_ERROR`, `OUTDATED`, `UPDATING`, `UPDATED`, …) to
+  `Connection.status` (`connected`/`syncing`/`error`/`disconnected`).
 
-**Webhooks:** `POST /api/v1/webhooks/pluggy` (signature-verified by the adapter) enqueues a sync
-and returns 200. A new provider adds its own webhook route under `/api/v1/webhooks/<provider>`.
+**Webhooks:** `POST /api/v1/webhooks/malvo` (HMAC-SHA256 `Malvo-Signature` verified by the adapter)
+triggers a sync for the matching connection and returns 200. A new provider adds its own webhook
+route under `/api/v1/webhooks/<provider>`.
 
-**Credentials:** `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` (env only). New apps start with
-Sandbox connectors (fake institutions; test creds `user-ok`/`password-ok`, MFA `123456`) — no
-live credentials needed to develop.
+**Credentials:** `MALVO_CLIENT_ID`, `MALVO_CLIENT_SECRET`, `MALVO_WEBHOOK_SECRET` (env only).
+When credentials are unset, the API boots cleanly; `OPENFINANCE_PROVIDER=mock` can be used for
+local end-to-end UI testing before configuring live Malvo Sandbox credentials.
 
 ## Authorization model
 

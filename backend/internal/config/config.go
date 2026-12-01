@@ -36,6 +36,16 @@ type Config struct {
 	// SupabaseJWTSecret enables the legacy HS256 fallback when set.
 	SupabaseJWTSecret string
 
+	// OpenFinanceProvider selects the open-finance adapter: malvo (default) | mock.
+	OpenFinanceProvider string
+	// MalvoBaseURL is the Malvo API base URL (default https://api.malvo.io).
+	MalvoBaseURL string
+	// MalvoClientID and MalvoClientSecret authenticate server-side Malvo API calls.
+	MalvoClientID     string
+	MalvoClientSecret string
+	// MalvoWebhookSecret verifies Malvo-Signature HMAC-SHA256 webhook headers.
+	MalvoWebhookSecret string
+
 	// ReadHeaderTimeout guards against slow-client attacks.
 	ReadHeaderTimeout time.Duration
 	// ShutdownTimeout bounds graceful shutdown of in-flight requests.
@@ -55,6 +65,11 @@ func Load() (Config, error) {
 		SupabaseJWTIssuer:   strings.TrimRight(getenv("SUPABASE_JWT_ISSUER", supabaseURL+"/auth/v1"), "/"),
 		SupabaseJWTAudience: getenv("SUPABASE_JWT_AUDIENCE", "authenticated"),
 		SupabaseJWTSecret:   strings.TrimSpace(os.Getenv("SUPABASE_JWT_SECRET")),
+		OpenFinanceProvider: strings.ToLower(getenv("OPENFINANCE_PROVIDER", "malvo")),
+		MalvoBaseURL:        strings.TrimRight(getenv("MALVO_BASE_URL", "https://api.malvo.io"), "/"),
+		MalvoClientID:       strings.TrimSpace(os.Getenv("MALVO_CLIENT_ID")),
+		MalvoClientSecret:   strings.TrimSpace(os.Getenv("MALVO_CLIENT_SECRET")),
+		MalvoWebhookSecret:  strings.TrimSpace(os.Getenv("MALVO_WEBHOOK_SECRET")),
 		ReadHeaderTimeout:   10 * time.Second,
 		ShutdownTimeout:     10 * time.Second,
 	}

@@ -14,6 +14,8 @@ import (
 	"github.com/igoventura/fintrack/backend/internal/api"
 	"github.com/igoventura/fintrack/backend/internal/api/middleware"
 	"github.com/igoventura/fintrack/backend/internal/auth"
+	"github.com/igoventura/fintrack/backend/internal/openfinance"
+	openfinancemock "github.com/igoventura/fintrack/backend/internal/openfinance/mock"
 	"github.com/igoventura/fintrack/backend/internal/store"
 )
 
@@ -169,6 +171,42 @@ func (stubHouseholds) RemoveHouseholdMember(context.Context, string, string) err
 	return store.ErrMemberNotFound
 }
 
+type stubConnections struct{}
+
+func (stubConnections) ListConnections(context.Context, string, int, int) ([]store.Connection, int64, error) {
+	return nil, 0, nil
+}
+
+func (stubConnections) GetConnection(context.Context, string, string) (store.Connection, error) {
+	return store.Connection{}, store.ErrConnectionNotFound
+}
+
+func (stubConnections) GetConnectionByExternalItemID(context.Context, string, string) (store.Connection, error) {
+	return store.Connection{}, store.ErrConnectionNotFound
+}
+
+func (stubConnections) CreateConnection(context.Context, store.ConnectionCreateFields) (store.Connection, error) {
+	return store.Connection{}, nil
+}
+
+func (stubConnections) DisconnectConnection(context.Context, string, string) (store.Connection, error) {
+	return store.Connection{}, store.ErrConnectionNotFound
+}
+
+type stubInvestments struct{}
+
+func (stubInvestments) ListInvestments(context.Context, store.OwnerScope, int, int) ([]store.Investment, int64, error) {
+	return nil, 0, nil
+}
+
+type stubSyncer struct{}
+
+func (stubSyncer) Provider() openfinance.Provider { return openfinancemock.New() }
+
+func (stubSyncer) SyncConnection(_ context.Context, conn store.Connection) (store.Connection, openfinance.SyncResult, error) {
+	return conn, openfinance.SyncResult{}, nil
+}
+
 func newServer() *httptest.Server {
 	return newServerWithAuth(stubVerifier{err: errors.New("unauthenticated")}, stubUsers{})
 }
@@ -184,6 +222,9 @@ func newServerWithAuth(verifier middleware.TokenVerifier, users middleware.UserP
 		Categories:     stubCategories{},
 		Transfers:      stubTransfers{},
 		Households:     stubHouseholds{},
+		Connections:    stubConnections{},
+		Investments:    stubInvestments{},
+		Syncer:         stubSyncer{},
 	}))
 }
 

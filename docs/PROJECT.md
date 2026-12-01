@@ -6,7 +6,7 @@ Lean description + status tracker. For detailed reference, load only the docs a 
 ## What it is
 
 Personal finance tracker. Users connect banks/credit cards through a provider-agnostic adapter
-(**Pluggy.ai** in v1, read-only), manage accounts and transactions, view **investments**
+(**Malvo** in v1, read-only), manage accounts and transactions, view **investments**
 (read-only), and **reconcile** synced vs. manually entered transactions. Supports personal
 accounts and accounts **shared** with a household, in **multiple currencies** (no FX conversion in
 v1).
@@ -19,7 +19,7 @@ v1).
 | Database | PostgreSQL (Supabase) |
 | Auth | Supabase Auth (Google OAuth) |
 | Frontend | React + Vite + TypeScript + Tailwind + shadcn/ui |
-| Open finance | Provider adapter (`openfinance.Provider`); **Pluggy** adapter in v1 (read-only, Brazil) |
+| Open finance | Provider adapter (`openfinance.Provider`); **Malvo** adapter in v1 (read-only, Brazil) |
 | Deploy | Docker-first |
 | Package manager | bun |
 | Toolchain | mise (`mise.toml`: go + bun + supabase + golangci-lint) |
@@ -73,7 +73,7 @@ Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.
 | Part 02 — Accounts CRUD | [parts/02-accounts.md](parts/02-accounts.md) | ✅ done |
 | Part 03 — Transactions CRUD | [parts/03-transactions.md](parts/03-transactions.md) | ✅ done |
 | Part 04 — Households & sharing | [parts/04-households.md](parts/04-households.md) | ✅ done |
-| Part 05 — Open finance sync | [parts/05-pluggy.md](parts/05-pluggy.md) | ⬜ not started (deferred: Pluggy app at kickoff) |
+| Part 05 — Open finance sync | [parts/05-pluggy.md](parts/05-pluggy.md) | ✅ done |
 | Part 06 — Reconciliation | [parts/06-reconciliation.md](parts/06-reconciliation.md) | ⬜ not started |
 | Part 07 — Hardening & polish | [parts/07-hardening.md](parts/07-hardening.md) | ⬜ not started |
 | Part 08 — Mockup parity audit | [parts/08-mockup-audit.md](parts/08-mockup-audit.md) | ⬜ not started |
@@ -128,8 +128,9 @@ rules, stack choice), update the relevant asset **and** add a note to
 See [`assets/decisions.md`](assets/decisions.md) for the full list and rationale. Two items are
 still open:
 
-1. **Pluggy app** — create it at the Part 05 kickoff to get `CLIENT_ID`/`CLIENT_SECRET` (sandbox
-   connectors are automatic). Deferred; nothing before Part 05 depends on it.
+1. **Malvo app** — create a Sandbox/Production app at `https://malvo.io` to get
+   `MALVO_CLIENT_ID`/`MALVO_CLIENT_SECRET`/`MALVO_WEBHOOK_SECRET` (adapter is built and tested
+   against mock HTTP servers in the meantime).
 2. **Google OAuth client** — create it in Google Cloud (redirect
    `http://127.0.0.1:54321/auth/v1/callback`) and add the id/secret to `.env`; the config is
    committed with `env()` references, so the stack boots without it and e-mail/password covers the

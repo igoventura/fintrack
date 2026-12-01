@@ -246,6 +246,66 @@ export interface TransferInput {
   description?: string | null
 }
 
+export type ConnectionStatus = 'connected' | 'syncing' | 'error' | 'disconnected'
+
+export interface Connection {
+  id: string
+  provider: string
+  externalItemId: string
+  institutionName: string | null
+  ownerType: OwnerType
+  ownerUserId: string | null
+  ownerHouseholdId: string | null
+  status: ConnectionStatus
+  lastSyncedAt: string | null
+  disconnectedAt: string | null
+}
+
+export interface ConnectToken {
+  provider: string
+  accessToken: string
+  widgetUrl: string
+}
+
+export interface SyncResult {
+  accounts: number
+  transactions: number
+  investments: number
+}
+
+export interface ConnectionInput {
+  externalItemId: string
+  institutionName?: string | null
+  ownerType?: OwnerType
+  ownerUserId?: string | null
+  ownerHouseholdId?: string | null
+}
+
+export type InvestmentType =
+  'SECURITY' | 'MUTUAL_FUND' | 'FIXED_INCOME' | 'ETF' | 'EQUITY' | 'OTHER'
+
+export interface Investment {
+  id: string
+  type: InvestmentType
+  subtype: string | null
+  name: string
+  code: string | null
+  isin: string | null
+  issuer: string | null
+  institution: string | null
+  quantity: number | null
+  amount: number
+  balance: number
+  currency: string
+  status: 'active' | 'redeemed'
+  ownerType: OwnerType
+  ownerUserId: string | null
+  ownerHouseholdId: string | null
+  source: 'synced' | 'manual'
+  externalId: string | null
+  connectionId: string | null
+}
+
 function toQueryString<T extends object>(params: T): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -324,5 +384,22 @@ export const api = {
       }),
     removeMember: (householdId: string, userId: string) =>
       request<void>(`/v1/households/${householdId}/members/${userId}`, { method: 'DELETE' }),
+  },
+  connections: {
+    createConnectToken: () =>
+      request<ConnectToken>('/v1/connections/connect-token', { method: 'POST' }),
+    list: (query: { limit?: number; offset?: number } = {}) =>
+      request<Page<Connection>>(`/v1/connections${toQueryString(query)}`),
+    create: (input: ConnectionInput) =>
+      request<Connection>('/v1/connections', { method: 'POST', body: JSON.stringify(input) }),
+    sync: (id: string) =>
+      request<{ connection: Connection; synced: SyncResult }>(`/v1/connections/${id}/sync`, {
+        method: 'POST',
+      }),
+    disconnect: (id: string) => request<Connection>(`/v1/connections/${id}`, { method: 'DELETE' }),
+  },
+  investments: {
+    list: (query: OwnerScopeQuery & { limit?: number; offset?: number } = {}) =>
+      request<Page<Investment>>(`/v1/investments${toQueryString(query)}`),
   },
 }

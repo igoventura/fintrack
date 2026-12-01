@@ -6,9 +6,11 @@ import { AccountFormPage } from '@/features/accounts/AccountFormPage'
 import { AccountsPage } from '@/features/accounts/AccountsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
+import { ConnectPage } from '@/features/connect/ConnectPage'
 import { HomePage } from '@/features/home/HomePage'
 import { HouseholdsPage } from '@/features/households/HouseholdsPage'
 import { SpaceProvider } from '@/features/households/SpaceProvider'
+import { InvestmentsPage } from '@/features/investments/InvestmentsPage'
 import { CategoriesPage } from '@/features/transactions/CategoriesPage'
 import { TransactionFormPage } from '@/features/transactions/TransactionFormPage'
 import { TransactionsPage } from '@/features/transactions/TransactionsPage'
@@ -47,6 +49,8 @@ export default function App() {
         <Route path="/transfers/new" element={<TransferFormPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/households" element={<HouseholdsPage />} />
+        <Route path="/investments" element={<InvestmentsPage />} />
+        <Route path="/connect" element={<ConnectPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

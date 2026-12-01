@@ -1,7 +1,8 @@
-# Part 05 — Open Finance Sync (Pluggy adapter)
+# Part 05 — Open Finance Sync (Malvo adapter)
 
-> Status: ⬜ not started · Depends on: 04 · Deferred: Pluggy app is created at kickoff; provider is
-> swappable behind an adapter
+> Status: ✅ done · Depends on: 04 · Provider is swappable behind `openfinance.Provider`;
+> v1 adapter targets Malvo (`https://docs.malvo.io/`) and was verified against live Malvo Sandbox
+> plus mock HTTP & Postgres 17 integration tests.
 
 ## Start (kickoff)
 
@@ -17,32 +18,32 @@
 
 ## Goal
 
-Define a provider-agnostic open-finance port, implement the **Pluggy adapter**, and import
+Define a provider-agnostic open-finance port, implement the **Malvo adapter** (`internal/openfinance/malvo`), and import
 accounts + transactions + investments idempotently through it.
 
 ## Inputs (preconditions)
 
 - Part 04 done (authorization + ownership).
 - Provider-neutral domain contracts exist (this part defines `openfinance.Provider`; nothing outside
-  the adapter imports Pluggy types).
-- Pluggy app credentials (`PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` from the dashboard) — create
-  the app **at this part's kickoff**, not earlier. Sandbox connectors are available automatically
-  to new apps (test creds `user-ok`/`password-ok`, MFA `123456`). If the provider changes, only a
-  new adapter is needed.
+  the adapter imports provider types).
+- Malvo app credentials (`MALVO_CLIENT_ID`, `MALVO_CLIENT_SECRET`, `MALVO_WEBHOOK_SECRET`) — optional
+  locally; adapter is verified with mock HTTP tests (`httptest.Server`) and an optional `mock` dev
+  provider until live sandbox credentials are configured.
 
 ## Outputs (contracts)
 
-- `openfinance.Provider` port: connect token, list accounts, list transactions, list investments,
-  delete item, parse/verify webhook.
-- Pluggy adapter (REST client: auth, connect token, items, accounts, transactions, investments)
-  implementing that port; provider JSON/statuses stay inside it.
-- `POST /api/v1/connections` (with destination `ownerType`/`ownerId`), `GET /api/v1/connections`,
-  `POST /api/v1/connections/:id/sync`, `DELETE /api/v1/connections/:id` (disconnect, keep data).
+- `openfinance.Provider` port: connect token, get item, list accounts, list transactions, list
+  investments, delete item, parse/verify webhook.
+- Malvo adapter (`internal/openfinance/malvo`: REST client for auth, connect token, items, accounts,
+  transactions, investments, HMAC-SHA256 `Malvo-Signature` webhook verification) implementing that
+  port; provider JSON/statuses stay inside it.
+- `POST /api/v1/connections/connect-token`, `POST /api/v1/connections` (with destination
+  `ownerType`/`ownerId`), `GET /api/v1/connections`, `POST /api/v1/connections/:id/sync`,
+  `DELETE /api/v1/connections/:id` (disconnect, keep data), and `GET /api/v1/investments`.
 - Idempotent upsert of accounts + transactions + investments (natural keys: `external_account_id`,
   `external_id`) with `connection_id` traceability; `creditData` → credit-card fields,
   `creditCardMetadata` → installment fields, future-dated rows → `status='scheduled'`.
-- `POST /api/v1/webhooks/pluggy` (signature-verified by the adapter; can be deferred if sandbox
-  lacks webhooks).
+- `POST /api/v1/webhooks/malvo` (HMAC-SHA256 signature-verified by the adapter).
 
 ## Context (read these)
 

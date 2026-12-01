@@ -38,11 +38,12 @@ GET    /api/health
 
 GET    /api/v1/me
 
+POST   /api/v1/connections/connect-token
 POST   /api/v1/connections
 GET    /api/v1/connections
 POST   /api/v1/connections/:id/sync
 DELETE /api/v1/connections/:id
-POST   /api/v1/webhooks/pluggy
+POST   /api/v1/webhooks/malvo
 
 GET    /api/v1/accounts
 POST   /api/v1/accounts
@@ -267,8 +268,12 @@ POST   /api/v1/reconcile/unignore
 ```json
 {
   "id": "uuid",
+  "provider": "malvo",
   "externalItemId": "item1",
   "institutionName": "Nubank",
+  "ownerType": "user",
+  "ownerUserId": "u1",
+  "ownerHouseholdId": null,
   "status": "connected",
   "lastSyncedAt": "2026-11-29T10:00:00Z",
   "disconnectedAt": null
@@ -276,8 +281,9 @@ POST   /api/v1/reconcile/unignore
 ```
 
 - `status`: `connected` | `syncing` | `error` | `disconnected`.
-- `DELETE /api/v1/connections/:id` sets `status=disconnected` and stops future syncs; imported data
-  is kept.
+- `POST /api/v1/connections/connect-token` returns `{ "provider": "malvo", "accessToken": "...", "widgetUrl": "https://malvo.io/connect?token=..." }`.
+- `POST /api/v1/connections` accepts `{ "externalItemId", "institutionName"?, "ownerType"?, "ownerHouseholdId"? }`, stores the connection, and triggers an initial sync.
+- `DELETE /api/v1/connections/:id` revokes the item at the provider (best-effort), sets `status=disconnected`, and stops future syncs; imported data is kept.
 
 ### ReconciliationMatch
 
