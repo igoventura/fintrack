@@ -54,7 +54,7 @@ const seed = {
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
       source: 'synced', externalAccountId: 'pa1', connectionId: 'conn1', status: 'active' },
     { id: 'a2', name: 'Credit Card', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
-      accountNumber: '•••• 5678', creditLimit: 500000, creditCard: null, balance: -80000,
+      accountNumber: '•••• 5678', creditLimit: 500000, creditCard: null, statementCloseDay: null, balance: -80000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
       source: 'manual', externalAccountId: null, connectionId: null, status: 'active' },
     { id: 'a3', name: 'Joint Savings', type: 'savings', currency: 'BRL',
@@ -66,7 +66,7 @@ const seed = {
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
       source: 'manual', externalAccountId: null, connectionId: null, status: 'active' },
     { id: 'a5', name: 'Nubank Mastercard', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
-      accountNumber: '•••• 9012', creditLimit: 800000, balance: -45000,
+      accountNumber: '•••• 9012', creditLimit: 800000, statementCloseDay: 3, balance: -45000,
       creditCard: {
         brand: 'MASTERCARD', level: 'PLATINUM', limit: 800000, availableLimit: 755000,
         dueDate: '2026-12-10', closeDate: '2026-12-03', minimumPayment: 9000,
@@ -242,9 +242,21 @@ function filterTxs(txs, q = {}) {
     out = out.filter((t) => ids.has(t.accountId));
   }
   if (q.accountId) out = out.filter((t) => t.accountId === q.accountId);
+  if (q.accountIds && q.accountIds.length > 0) {
+    const set = new Set(q.accountIds);
+    out = out.filter((t) => set.has(t.accountId));
+  }
   if (q.from) out = out.filter((t) => t.date >= q.from);
   if (q.to) out = out.filter((t) => t.date <= q.to);
   if (q.categoryId) out = out.filter((t) => t.categoryId === q.categoryId);
+  if (q.categoryIds && q.categoryIds.length > 0) {
+    const set = new Set(q.categoryIds);
+    out = out.filter((t) => t.categoryId && set.has(t.categoryId));
+  }
+  if (q.tags && q.tags.length > 0) {
+    const set = new Set(q.tags);
+    out = out.filter((t) => (t.tags || []).some((tag) => set.has(tag)));
+  }
   if (q.type) out = out.filter((t) => t.type === q.type);
   if (q.status) out = out.filter((t) => t.status === q.status);
   else if (!q.includeScheduled) out = out.filter((t) => t.status !== 'scheduled');
@@ -413,6 +425,15 @@ const store = {
 
   // transactions  ->  /api/v1/transactions
   listTransactions: delay((q = {}) => filterTxs(db.transactions, q)),
+  listTransactionTags: delay((scope) => {
+    const ids = scope ? new Set(db.accounts.filter((a) => matchesScope(a, scope)).map((a) => a.id)) : null;
+    const set = new Set();
+    for (const t of db.transactions) {
+      if (ids && !ids.has(t.accountId)) continue;
+      for (const tag of t.tags || []) set.add(tag);
+    }
+    return { data: Array.from(set).sort() };
+  }),
   getTransaction: delay((id) => db.transactions.find((t) => t.id === id) || null),
   createTransaction: delay((input) => {
     const acct = db.accounts.find((a) => a.id === input.accountId);

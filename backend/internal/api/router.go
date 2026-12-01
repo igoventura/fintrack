@@ -103,6 +103,7 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 
 	transactions := v1.Group("/transactions")
 	transactions.GET("", handler.ListTransactions(cfg.Transactions, cfg.Households))
+	transactions.GET("/tags", handler.ListTransactionTags(cfg.Transactions, cfg.Households))
 	transactions.POST("", handler.CreateTransaction(cfg.Transactions, cfg.Accounts, cfg.Categories, cfg.Households))
 	transactions.GET("/:id", handler.GetTransaction(cfg.Transactions, cfg.Households))
 	transactions.PATCH("/:id", handler.UpdateTransaction(cfg.Transactions, cfg.Accounts, cfg.Categories, cfg.Households))

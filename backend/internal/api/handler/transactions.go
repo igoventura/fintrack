@@ -20,6 +20,7 @@ import (
 // TransactionStore is the persistence surface the transaction handlers need.
 type TransactionStore interface {
 	ListTransactions(ctx context.Context, scope store.OwnerScope, q store.TransactionQuery) ([]store.Transaction, int64, error)
+	ListTransactionTags(ctx context.Context, scope store.OwnerScope) ([]string, error)
 	GetTransaction(ctx context.Context, id string) (store.Transaction, store.OwnerScope, error)
 	CreateTransaction(ctx context.Context, userID string, fields store.TransactionFields) (store.Transaction, error)
 	UpdateTransaction(ctx context.Context, id string, fields store.TransactionFields) (store.Transaction, error)
@@ -96,6 +97,31 @@ func ListTransactions(transactions TransactionStore, members MembershipStore) gi
 		}
 
 		response.List(c, list, query.Limit, query.Offset, total)
+	}
+}
+
+// ListTransactionTags handles GET /api/v1/transactions/tags (personal or household scope).
+func ListTransactionTags(transactions TransactionStore, members MembershipStore) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		user, ok := middleware.UserFrom(c)
+		if !ok {
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
+			return
+		}
+		scope, ok := resolveListScope(c, user, members)
+		if !ok {
+			return
+		}
+
+		tags, err := transactions.ListTransactionTags(c.Request.Context(), scope)
+		if err != nil {
+			transactionStoreError(c, err, "failed to list transaction tags")
+			return
+		}
+		if tags == nil {
+			tags = []string{}
+		}
+		c.JSON(http.StatusOK, gin.H{"data": tags})
 	}
 }
 
@@ -255,22 +281,75 @@ func DeleteTransaction(
 	}
 }
 
+const maxCSVFilterItems = 50
+
+func csvParam(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	seen := make(map[string]struct{}, len(parts))
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		v := strings.TrimSpace(p)
+		if v == "" {
+			continue
+		}
+		if _, ok := seen[v]; ok {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func transactionQuery(c *gin.Context) (store.TransactionQuery, error) {
 	query := store.TransactionQuery{
-		AccountID:  c.Query("accountId"),
-		From:       c.Query("from"),
-		To:         c.Query("to"),
-		CategoryID: c.Query("categoryId"),
-		Type:       c.Query("type"),
-		Status:     c.Query("status"),
-		Search:     strings.TrimSpace(c.Query("search")),
+		AccountID:   c.Query("accountId"),
+		AccountIDs:  csvParam(c.Query("accountIds")),
+		From:        c.Query("from"),
+		To:          c.Query("to"),
+		CategoryID:  c.Query("categoryId"),
+		CategoryIDs: csvParam(c.Query("categoryIds")),
+		Tags:        csvParam(c.Query("tags")),
+		Type:        c.Query("type"),
+		Status:      c.Query("status"),
+		Search:      strings.TrimSpace(c.Query("search")),
 	}
 
 	if query.AccountID != "" && !uuidPattern.MatchString(query.AccountID) {
 		return query, errors.New("accountId must be a UUID")
 	}
+	if len(query.AccountIDs) > maxCSVFilterItems {
+		return query, errors.New("accountIds must have at most 50 items")
+	}
+	for _, id := range query.AccountIDs {
+		if !uuidPattern.MatchString(id) {
+			return query, errors.New("accountIds must contain valid UUIDs")
+		}
+	}
 	if query.CategoryID != "" && !uuidPattern.MatchString(query.CategoryID) {
 		return query, errors.New("categoryId must be a UUID")
+	}
+	if len(query.CategoryIDs) > maxCSVFilterItems {
+		return query, errors.New("categoryIds must have at most 50 items")
+	}
+	for _, id := range query.CategoryIDs {
+		if !uuidPattern.MatchString(id) {
+			return query, errors.New("categoryIds must contain valid UUIDs")
+		}
+	}
+	if len(query.Tags) > maxCSVFilterItems {
+		return query, errors.New("tags must have at most 50 items")
+	}
+	for _, tag := range query.Tags {
+		if utf8.RuneCountInString(tag) > 120 {
+			return query, errors.New("each tag must be at most 120 characters")
+		}
 	}
 	if query.Type != "" {
 		if _, ok := transactionTypes[query.Type]; !ok && query.Type != "transfer" {

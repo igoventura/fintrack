@@ -299,6 +299,9 @@ func TestCreateAccountValidation(t *testing.T) {
 		{"blank name", `{"name":"   ","type":"checking","currency":"BRL"}`},
 		{"household missing id", `{"name":"Checking","type":"checking","currency":"BRL","ownerType":"household"}`},
 		{"credit limit on checking", `{"name":"Checking","type":"checking","currency":"BRL","creditLimit":100}`},
+		{"statementCloseDay on checking", `{"name":"Checking","type":"checking","currency":"BRL","statementCloseDay":10}`},
+		{"statementCloseDay zero", `{"name":"Card","type":"credit_card","currency":"BRL","statementCloseDay":0}`},
+		{"statementCloseDay over 31", `{"name":"Card","type":"credit_card","currency":"BRL","statementCloseDay":32}`},
 	}
 
 	for _, tc := range cases {
@@ -387,13 +390,16 @@ func TestCreateCreditCardKeepsLimit(t *testing.T) {
 	r := testRouter(fake, "u-1")
 
 	rec := do(t, r, http.MethodPost, "/accounts",
-		`{"name":"Card","type":"credit_card","currency":"BRL","creditLimit":500000,"balance":-80000}`)
+		`{"name":"Card","type":"credit_card","currency":"BRL","creditLimit":500000,"statementCloseDay":15,"balance":-80000}`)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201 (body %s)", rec.Code, rec.Body.String())
 	}
 	if fake.createFields.CreditLimit == nil || *fake.createFields.CreditLimit != 500000 {
 		t.Errorf("creditLimit = %v, want 500000", fake.createFields.CreditLimit)
+	}
+	if fake.createFields.StatementCloseDay == nil || *fake.createFields.StatementCloseDay != 15 {
+		t.Errorf("statementCloseDay = %v, want 15", fake.createFields.StatementCloseDay)
 	}
 	if fake.createFields.Balance != -80000 {
 		t.Errorf("balance = %d, want -80000", fake.createFields.Balance)
@@ -490,11 +496,12 @@ func TestUpdateAccountTogglesOwnership(t *testing.T) {
 
 func TestUpdateAccountClearsCreditLimitWhenLeavingCreditCard(t *testing.T) {
 	limit := int64(500000)
+	closeDay := 10
 	owner := "u-1"
 	fake := &fakeAccountStore{
 		getAcct: store.Account{
 			ID: testAccountID, Name: "Card", Type: "credit_card", Currency: "BRL",
-			CreditLimit: &limit, OwnerType: "user", OwnerUserID: &owner, Source: "manual", Status: "active",
+			CreditLimit: &limit, StatementCloseDay: &closeDay, OwnerType: "user", OwnerUserID: &owner, Source: "manual", Status: "active",
 		},
 	}
 	r := testRouter(fake, "u-1")
@@ -504,26 +511,27 @@ func TestUpdateAccountClearsCreditLimitWhenLeavingCreditCard(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
 	}
-	if fake.updateFields.Type != "checking" || fake.updateFields.CreditLimit != nil {
-		t.Errorf("fields = %+v, want checking with nil creditLimit", fake.updateFields)
+	if fake.updateFields.Type != "checking" || fake.updateFields.CreditLimit != nil || fake.updateFields.StatementCloseDay != nil {
+		t.Errorf("fields = %+v, want checking with nil creditLimit and nil statementCloseDay", fake.updateFields)
 	}
 }
 
 func TestUpdateAccountClearsNullableFields(t *testing.T) {
 	limit := int64(500000)
+	closeDay := 10
 	institution := "Nubank"
 	owner := "u-1"
 	fake := &fakeAccountStore{
 		getAcct: store.Account{
 			ID: testAccountID, Name: "Card", Type: "credit_card", Currency: "BRL",
-			Institution: &institution, CreditLimit: &limit,
+			Institution: &institution, CreditLimit: &limit, StatementCloseDay: &closeDay,
 			OwnerType: "user", OwnerUserID: &owner, Source: "manual", Status: "active",
 		},
 	}
 	r := testRouter(fake, "u-1")
 
 	rec := do(t, r, http.MethodPatch, "/accounts/"+testAccountID,
-		`{"institution":null,"creditLimit":null}`)
+		`{"institution":null,"creditLimit":null,"statementCloseDay":null}`)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
@@ -534,16 +542,20 @@ func TestUpdateAccountClearsNullableFields(t *testing.T) {
 	if fake.updateFields.CreditLimit != nil {
 		t.Errorf("creditLimit = %v, want nil", fake.updateFields.CreditLimit)
 	}
+	if fake.updateFields.StatementCloseDay != nil {
+		t.Errorf("statementCloseDay = %v, want nil", fake.updateFields.StatementCloseDay)
+	}
 }
 
 func TestUpdateAccountKeepsOmittedNullableFields(t *testing.T) {
 	limit := int64(500000)
+	closeDay := 10
 	institution := "Nubank"
 	owner := "u-1"
 	fake := &fakeAccountStore{
 		getAcct: store.Account{
 			ID: testAccountID, Name: "Card", Type: "credit_card", Currency: "BRL",
-			Institution: &institution, CreditLimit: &limit,
+			Institution: &institution, CreditLimit: &limit, StatementCloseDay: &closeDay,
 			OwnerType: "user", OwnerUserID: &owner, Source: "manual", Status: "active",
 		},
 	}
@@ -559,6 +571,9 @@ func TestUpdateAccountKeepsOmittedNullableFields(t *testing.T) {
 	}
 	if fake.updateFields.CreditLimit == nil || *fake.updateFields.CreditLimit != 500000 {
 		t.Errorf("creditLimit = %v, want 500000", fake.updateFields.CreditLimit)
+	}
+	if fake.updateFields.StatementCloseDay == nil || *fake.updateFields.StatementCloseDay != 10 {
+		t.Errorf("statementCloseDay = %v, want 10", fake.updateFields.StatementCloseDay)
 	}
 }
 

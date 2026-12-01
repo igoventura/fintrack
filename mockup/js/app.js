@@ -377,6 +377,168 @@ async function renderAccounts() {
     </div>`;
 }
 
+function mockDaysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+function mockPad2(n) { return String(n).padStart(2, '0'); }
+function mockYmd(y, m, d) { return `${y}-${mockPad2(m)}-${mockPad2(d)}`; }
+function mockCurrentMonthKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${mockPad2(now.getMonth() + 1)}`;
+}
+function mockShiftKey(key, delta) {
+  const [y, m] = key.split('-').map(Number);
+  const total = y * 12 + (m - 1) + delta;
+  const ny = Math.floor(total / 12);
+  const nm = ((total % 12) + 12) % 12 + 1;
+  return `${ny}-${mockPad2(nm)}`;
+}
+function mockMonthLabel(y, m) {
+  return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(y, m - 1, 1)));
+}
+function mockMonthPeriod(key) {
+  const [y, m] = key.split('-').map(Number);
+  return { key, from: mockYmd(y, m, 1), to: mockYmd(y, m, mockDaysInMonth(y, m)), label: mockMonthLabel(y, m), subLabel: '' };
+}
+function mockCurrentStatementKey(closeDay) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate();
+  const key = `${y}-${mockPad2(m)}`;
+  const close = Math.min(closeDay, mockDaysInMonth(y, m));
+  return d <= close ? key : mockShiftKey(key, 1);
+}
+function mockStatementPeriod(key, closeDay) {
+  const [y, m] = key.split('-').map(Number);
+  const close = Math.min(closeDay, mockDaysInMonth(y, m));
+  const [py, pm] = mockShiftKey(key, -1).split('-').map(Number);
+  const prevClose = Math.min(closeDay, mockDaysInMonth(py, pm));
+  const startDt = new Date(Date.UTC(py, pm - 1, prevClose + 1));
+  const endDt = new Date(Date.UTC(y, m - 1, close));
+  const fmt = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return {
+    key,
+    from: mockYmd(startDt.getUTCFullYear(), startDt.getUTCMonth() + 1, startDt.getUTCDate()),
+    to: mockYmd(y, m, close),
+    label: mockMonthLabel(y, m),
+    subLabel: `${fmt.format(startDt)} – ${fmt.format(endDt)} · closes ${fmt.format(endDt)}`,
+  };
+}
+
+function chipBarHtml({ idPrefix, period, leftHtml = '', rightHtml = '', hintHtml = '', showOrigin = false, accounts = [], categories = [], tags = [], state }) {
+  const originActive = state.accountIds.length > 0;
+  const typeActive = !!state.type;
+  const statusActive = !!state.status;
+  const catActive = state.categoryIds.length > 0;
+  const tagActive = state.tags.length > 0;
+  const hasAny = originActive || typeActive || statusActive || catActive || tagActive || !!state.search;
+
+  return `
+    <div class="period-top">
+      <div class="left">${leftHtml}</div>
+      <div class="period-nav">
+        <div class="period-nav-row">
+          <button type="button" class="btn btn-sm btn-ghost" id="${idPrefix}-prev" aria-label="Previous period">‹</button>
+          <button type="button" class="period-nav-label" id="${idPrefix}-today">${esc(period.label)}</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="${idPrefix}-next" aria-label="Next period">›</button>
+        </div>
+        ${period.subLabel ? `<div class="period-nav-sub">${esc(period.subLabel)}</div>` : ''}
+      </div>
+      <div class="right">${rightHtml}</div>
+    </div>
+    ${hintHtml ? `<p class="hint" style="text-align:center;margin-bottom:8px">${hintHtml}</p>` : ''}
+    <div class="chip-bar-wrap">
+      <div class="chip-bar">
+        ${showOrigin ? `
+        <details class="chip ${originActive ? 'active' : ''}">
+          <summary>${originActive ? `Origin · ${state.accountIds.length}` : 'Origin'} ▾</summary>
+          <div class="chip-menu">
+            ${accounts.map((a) => `<label><input type="checkbox" data-chip="${idPrefix}-acct" value="${a.id}" ${state.accountIds.includes(a.id) ? 'checked' : ''}> ${esc(a.name)}</label>`).join('') || '<span class="muted">No accounts</span>'}
+          </div>
+        </details>` : ''}
+        <details class="chip ${typeActive ? 'active' : ''}">
+          <summary>${typeActive ? `Type: ${esc(state.type)}` : 'Type'} ▾</summary>
+          <div class="chip-menu">
+            <label><input type="radio" name="${idPrefix}-type" value="" ${!state.type ? 'checked' : ''}> All</label>
+            ${TX_TYPES.map((t) => `<label><input type="radio" name="${idPrefix}-type" value="${t}" ${state.type === t ? 'checked' : ''}> ${t}</label>`).join('')}
+          </div>
+        </details>
+        <details class="chip ${statusActive ? 'active' : ''}">
+          <summary>${statusActive ? `Status: ${esc(state.status)}` : 'Status'} ▾</summary>
+          <div class="chip-menu">
+            <label><input type="radio" name="${idPrefix}-status" value="" ${!state.status ? 'checked' : ''}> All</label>
+            ${TX_STATUSES.map((s) => `<label><input type="radio" name="${idPrefix}-status" value="${s}" ${state.status === s ? 'checked' : ''}> ${s}</label>`).join('')}
+          </div>
+        </details>
+        <details class="chip ${catActive ? 'active' : ''}">
+          <summary>${catActive ? `Categories · ${state.categoryIds.length}` : 'Categories'} ▾</summary>
+          <div class="chip-menu">
+            ${categories.map((c) => `<label><input type="checkbox" data-chip="${idPrefix}-cat" value="${c.id}" ${state.categoryIds.includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('') || '<span class="muted">No categories</span>'}
+          </div>
+        </details>
+        <details class="chip ${tagActive ? 'active' : ''}">
+          <summary>${tagActive ? `Tags · ${state.tags.length}` : 'Tags'} ▾</summary>
+          <div class="chip-menu">
+            ${tags.map((t) => `<label><input type="checkbox" data-chip="${idPrefix}-tag" value="${esc(t)}" ${state.tags.includes(t) ? 'checked' : ''}> ${esc(t)}</label>`).join('') || '<span class="muted">No tags</span>'}
+          </div>
+        </details>
+        ${state.searchOpen ? `<input type="text" id="${idPrefix}-search" class="chip-search" placeholder="Search description…" value="${esc(state.search)}">` : ''}
+        ${hasAny ? `<button type="button" id="${idPrefix}-clear" class="btn btn-sm btn-ghost" style="margin-left:auto">Clear</button>` : ''}
+      </div>
+      <button type="button" id="${idPrefix}-search-btn" class="chip-search-btn" aria-label="Toggle search">🔍</button>
+    </div>`;
+}
+
+function bindChipBar(idPrefix, state, defaultKey, onChange) {
+  document.getElementById(`${idPrefix}-prev`)?.addEventListener('click', () => {
+    state.periodKey = mockShiftKey(state.periodKey, -1);
+    onChange();
+  });
+  document.getElementById(`${idPrefix}-next`)?.addEventListener('click', () => {
+    state.periodKey = mockShiftKey(state.periodKey, 1);
+    onChange();
+  });
+  document.getElementById(`${idPrefix}-today`)?.addEventListener('click', () => {
+    state.periodKey = defaultKey;
+    onChange();
+  });
+  document.querySelectorAll(`[data-chip="${idPrefix}-acct"]`).forEach((el) => {
+    el.addEventListener('change', () => {
+      state.accountIds = Array.from(document.querySelectorAll(`[data-chip="${idPrefix}-acct"]:checked`)).map((x) => x.value);
+      onChange();
+    });
+  });
+  document.querySelectorAll(`input[name="${idPrefix}-type"]`).forEach((el) => {
+    el.addEventListener('change', (e) => { state.type = e.target.value; onChange(); });
+  });
+  document.querySelectorAll(`input[name="${idPrefix}-status"]`).forEach((el) => {
+    el.addEventListener('change', (e) => { state.status = e.target.value; onChange(); });
+  });
+  document.querySelectorAll(`[data-chip="${idPrefix}-cat"]`).forEach((el) => {
+    el.addEventListener('change', () => {
+      state.categoryIds = Array.from(document.querySelectorAll(`[data-chip="${idPrefix}-cat"]:checked`)).map((x) => x.value);
+      onChange();
+    });
+  });
+  document.querySelectorAll(`[data-chip="${idPrefix}-tag"]`).forEach((el) => {
+    el.addEventListener('change', () => {
+      state.tags = Array.from(document.querySelectorAll(`[data-chip="${idPrefix}-tag"]:checked`)).map((x) => x.value);
+      onChange();
+    });
+  });
+  document.getElementById(`${idPrefix}-search-btn`)?.addEventListener('click', () => {
+    if (state.searchOpen) { state.search = ''; state.searchOpen = false; }
+    else { state.searchOpen = true; }
+    onChange();
+  });
+  document.getElementById(`${idPrefix}-search`)?.addEventListener('input', (e) => {
+    state.search = e.target.value;
+    onChange(true);
+  });
+  document.getElementById(`${idPrefix}-clear`)?.addEventListener('click', () => {
+    state.accountIds = []; state.type = ''; state.status = ''; state.categoryIds = []; state.tags = []; state.search = ''; state.searchOpen = false;
+    onChange();
+  });
+}
+
 async function renderAccountDetail(id) {
   const a = await store.getAccount(id);
   if (!a || !inContext(activeContext, a.ownerType, accountOwnerId(a))) {
@@ -384,11 +546,15 @@ async function renderAccountDetail(id) {
     return;
   }
   const scope = scopeParam();
-  const [{ data: txs }, { data: cats }] = await Promise.all([
-    store.listTransactions({ scope, accountId: id, limit: 200, includeScheduled: true }),
+  const [{ data: cats }, { data: tags }] = await Promise.all([
     store.listCategories(scope),
+    store.listTransactionTags(scope),
   ]);
   const catMap = Object.fromEntries(cats.map((c) => [c.id, c]));
+  const isCard = a.type === 'credit_card';
+  const closeDay = isCard ? a.statementCloseDay : null;
+  const defaultKey = closeDay ? mockCurrentStatementKey(closeDay) : mockCurrentMonthKey();
+  const acctFilter = { periodKey: defaultKey, accountIds: [], type: '', status: '', categoryIds: [], tags: [], search: '', searchOpen: false };
 
   app.innerHTML = `
     <div class="page">
@@ -410,12 +576,14 @@ async function renderAccountDetail(id) {
         <a class="btn" href="#/transactions/new">Add transaction</a>
       </div>
 
-      ${a.type === 'credit_card' && a.creditCard ? `
+      ${isCard ? `
       <section class="section">
         <h2 class="section-title">Credit card</h2>
         <div class="table-wrap">
           <table>
             <tbody>
+              <tr><th>Statement closing day</th><td>${closeDay != null ? 'Day ' + closeDay : '—'}</td></tr>
+              ${a.creditCard ? `
               <tr><th>Brand</th><td>${esc(a.creditCard.brand || '—')}</td></tr>
               <tr><th>Level</th><td>${esc(a.creditCard.level || '—')}</td></tr>
               <tr><th>Limit</th><td>${esc(money(a.creditCard.limit || 0, a.currency))}</td></tr>
@@ -423,32 +591,70 @@ async function renderAccountDetail(id) {
               <tr><th>Closing date</th><td>${esc(a.creditCard.closeDate || '—')}</td></tr>
               <tr><th>Due date</th><td>${esc(a.creditCard.dueDate || '—')}</td></tr>
               <tr><th>Minimum payment</th><td>${esc(money(a.creditCard.minimumPayment || 0, a.currency))}</td></tr>
+              ` : ''}
             </tbody>
           </table>
         </div>
-        <p class="hint" style="margin-top:8px">Read-only - synced from your connected card.</p>
+        ${a.creditCard ? '<p class="hint" style="margin-top:8px">Read-only - synced from your connected card.</p>' : ''}
       </section>` : ''}
 
       <section class="section">
         <h2 class="section-title">Transactions</h2>
+        <div id="acct-filter-bar"></div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th class="num">Amount</th><th>Status</th></tr></thead>
-            <tbody>
-              ${txs.map((t) => `
-                <tr>
-                  <td>${esc(t.date)}</td>
-                  <td>${esc(t.description || '—')} ${installmentBadge(t)}</td>
-                  <td>${t.categoryId ? esc((catMap[t.categoryId] || {}).name || '—') : '—'}</td>
-                  <td>${badge(t.type, t.type)}</td>
-                  <td class="num">${moneySpan(t.amount, t.currency)}</td>
-                  <td>${statusBadge(t)}</td>
-                </tr>`).join('') || '<tr><td colspan="6" class="empty">No transactions on this account.</td></tr>'}
-            </tbody>
+            <tbody id="acct-txs-tbody"></tbody>
           </table>
         </div>
       </section>
     </div>`;
+
+  async function refreshAccountTxs(skipBar = false) {
+    const period = closeDay ? mockStatementPeriod(acctFilter.periodKey, closeDay) : mockMonthPeriod(acctFilter.periodKey);
+    if (!skipBar) {
+      const bar = document.getElementById('acct-filter-bar');
+      if (bar) {
+        bar.innerHTML = chipBarHtml({
+          idPrefix: 'acct',
+          period,
+          leftHtml: '<a class="btn btn-primary" href="#/transactions/new">+ New transaction</a>',
+          hintHtml: isCard && !closeDay ? `Showing calendar months. <a href="#/accounts/${a.id}/edit">Set a statement closing day</a> to browse by statement period.` : '',
+          showOrigin: false,
+          categories: cats,
+          tags,
+          state: acctFilter,
+        });
+        bindChipBar('acct', acctFilter, defaultKey, refreshAccountTxs);
+      }
+    }
+    const { data: txs } = await store.listTransactions({
+      scope,
+      accountId: id,
+      from: period.from,
+      to: period.to,
+      includeScheduled: true,
+      type: acctFilter.type || undefined,
+      status: acctFilter.status || undefined,
+      categoryIds: acctFilter.categoryIds,
+      tags: acctFilter.tags,
+      search: acctFilter.search || undefined,
+      limit: 200,
+    });
+    const tbody = document.getElementById('acct-txs-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = txs.map((t) => `
+      <tr>
+        <td>${esc(t.date)}</td>
+        <td>${esc(t.description || '—')} ${installmentBadge(t)}</td>
+        <td>${t.categoryId ? esc((catMap[t.categoryId] || {}).name || '—') : '—'}</td>
+        <td>${badge(t.type, t.type)}</td>
+        <td class="num">${moneySpan(t.amount, t.currency)}</td>
+        <td>${statusBadge(t)}</td>
+      </tr>`).join('') || `<tr><td colspan="6" class="empty">No transactions in ${esc(period.label)}.</td></tr>`;
+  }
+
+  refreshAccountTxs();
 }
 
 function accountTypeOptions(sel) {
@@ -482,9 +688,15 @@ async function renderAccountForm(id) {
           <div class="field"><label>Account number</label><input name="accountNumber" value="${esc(a?.accountNumber || '')}"></div>
           <div class="field"><label>Balance</label><input name="balance" inputmode="decimal" value="${a ? moneyPlain(a.balance || 0) : ''}" placeholder="0.00"></div>
         </div>
-        <div class="field" id="credit-limit-field" ${a?.type === 'credit_card' ? '' : 'hidden'}>
-          <label>Credit limit</label>
-          <input name="creditLimit" inputmode="decimal" value="${a?.creditLimit != null ? moneyPlain(a.creditLimit) : ''}" placeholder="0.00">
+        <div class="form-row" id="credit-limit-field" ${a?.type === 'credit_card' ? '' : 'hidden'}>
+          <div class="field">
+            <label>Credit limit</label>
+            <input name="creditLimit" inputmode="decimal" value="${a?.creditLimit != null ? moneyPlain(a.creditLimit) : ''}" placeholder="0.00">
+          </div>
+          <div class="field">
+            <label>Statement closing day</label>
+            <input name="statementCloseDay" type="number" min="1" max="31" value="${a?.statementCloseDay != null ? a.statementCloseDay : ''}" placeholder="1–31">
+          </div>
         </div>
         <div class="field"><span class="hint">Owner: ${esc(ownerLabel)}</span></div>
         <div class="form-actions">
@@ -509,6 +721,7 @@ async function renderAccountForm(id) {
       accountNumber: f.get('accountNumber') || null,
       balance: f.get('balance') ? parseAmount(f.get('balance')) : 0,
       creditLimit: type === 'credit_card' ? (f.get('creditLimit') ? parseAmount(f.get('creditLimit')) : 0) : null,
+      statementCloseDay: type === 'credit_card' && f.get('statementCloseDay') ? Number(f.get('statementCloseDay')) : null,
       ownerType,
       ownerUserId,
       ownerHouseholdId,
@@ -524,13 +737,21 @@ async function renderAccountForm(id) {
 
 const TX_PAGE_SIZE = 10;
 let txPage = 0;
+let txFilterState = { periodKey: mockCurrentMonthKey(), accountIds: [], type: '', status: '', categoryIds: [], tags: [], search: '', searchOpen: false };
+let txCachedAccounts = [];
+let txCachedCats = [];
+let txCachedTags = [];
 
 async function renderTransactions() {
   txPage = 0;
+  txFilterState = { periodKey: mockCurrentMonthKey(), accountIds: [], type: '', status: '', categoryIds: [], tags: [], search: '', searchOpen: false };
   const scope = scopeParam();
-  const [{ data: accounts }, { data: cats }] = await Promise.all([
-    store.listAccounts(scope), store.listCategories(scope),
+  const [{ data: accounts }, { data: cats }, { data: tags }] = await Promise.all([
+    store.listAccounts(scope), store.listCategories(scope), store.listTransactionTags(scope),
   ]);
+  txCachedAccounts = accounts;
+  txCachedCats = cats;
+  txCachedTags = tags;
 
   app.innerHTML = `
     <div class="page">
@@ -538,10 +759,6 @@ async function renderTransactions() {
         <h1>Transactions</h1>
         <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} — filter, edit and delete.</p>
       </header>
-      <div class="page-actions">
-        <a class="btn btn-primary" href="#/transactions/new">New transaction</a>
-        <a class="btn" href="#/transfers/new">New transfer</a>
-      </div>
 
       <section class="section">
         <h2 class="section-title">Upcoming</h2>
@@ -554,27 +771,7 @@ async function renderTransactions() {
         <p class="hint" style="margin-top:8px">Scheduled rows are excluded from balances, spend and reconciliation until posted.</p>
       </section>
 
-      <div class="filters">
-        <div class="field"><label>Account</label>
-          <select id="f-account"><option value="">All</option>
-            ${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}
-          </select></div>
-        <div class="field"><label>Type</label>
-          <select id="f-type"><option value="">All</option>
-            ${TX_TYPES.map((t) => `<option value="${t}">${t}</option>`).join('')}
-          </select></div>
-        <div class="field"><label>Status</label>
-          <select id="f-status"><option value="">All</option>
-            ${TX_STATUSES.map((s) => `<option value="${s}">${s}</option>`).join('')}
-          </select></div>
-        <div class="field"><label>Category</label>
-          <select id="f-category"><option value="">All</option>
-            ${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
-          </select></div>
-        <div class="field"><label>From</label><input type="date" id="f-from"></div>
-        <div class="field"><label>To</label><input type="date" id="f-to"></div>
-        <div class="field"><label>Search</label><input type="text" id="f-search" placeholder="description…"></div>
-      </div>
+      <div id="tx-filter-bar"></div>
 
       <div class="table-wrap">
         <table id="txs-table">
@@ -591,30 +788,46 @@ async function renderTransactions() {
       </div>
     </div>`;
 
-  for (const id of ['f-account', 'f-type', 'f-status', 'f-category']) {
-    document.getElementById(id).addEventListener('change', () => { txPage = 0; refreshTxs(); });
-  }
-  for (const id of ['f-from', 'f-to']) {
-    document.getElementById(id).addEventListener('change', () => { txPage = 0; refreshTxs(); });
-  }
-  document.getElementById('f-search').addEventListener('input', () => { txPage = 0; refreshTxs(); });
-  document.getElementById('tx-prev').addEventListener('click', () => { if (txPage > 0) { txPage--; refreshTxs(); } });
-  document.getElementById('tx-next').addEventListener('click', () => { txPage++; refreshTxs(); });
+  document.getElementById('tx-prev').addEventListener('click', () => { if (txPage > 0) { txPage--; refreshTxs(true); } });
+  document.getElementById('tx-next').addEventListener('click', () => { txPage++; refreshTxs(true); });
 
   refreshTxs();
 }
 
-async function refreshTxs() {
+async function refreshTxs(skipBar = false) {
   const scope = scopeParam();
+  const period = mockMonthPeriod(txFilterState.periodKey);
+  if (!skipBar) {
+    const bar = document.getElementById('tx-filter-bar');
+    if (bar) {
+      bar.innerHTML = chipBarHtml({
+        idPrefix: 'tx',
+        period,
+        leftHtml: '<a class="btn btn-primary" href="#/transactions/new">+ New transaction</a>',
+        rightHtml: '<a class="btn" href="#/transfers/new">New transfer</a>',
+        showOrigin: true,
+        accounts: txCachedAccounts,
+        categories: txCachedCats,
+        tags: txCachedTags,
+        state: txFilterState,
+      });
+      bindChipBar('tx', txFilterState, mockCurrentMonthKey(), (fromInput) => {
+        txPage = 0;
+        refreshTxs(fromInput);
+      });
+    }
+  }
   const q = {
     scope,
-    accountId: val('f-account') || undefined,
-    type: val('f-type') || undefined,
-    status: val('f-status') || undefined,
-    categoryId: val('f-category') || undefined,
-    from: val('f-from') || undefined,
-    to: val('f-to') || undefined,
-    search: val('f-search') || undefined,
+    accountIds: txFilterState.accountIds,
+    type: txFilterState.type || undefined,
+    status: txFilterState.status || undefined,
+    categoryIds: txFilterState.categoryIds,
+    tags: txFilterState.tags,
+    from: period.from,
+    to: period.to,
+    includeScheduled: true,
+    search: txFilterState.search || undefined,
     limit: TX_PAGE_SIZE,
     offset: txPage * TX_PAGE_SIZE,
   };

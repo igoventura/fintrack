@@ -46,16 +46,17 @@ var (
 // mean "required or defaulted"; optionalValue fields distinguish an omitted
 // key (leave unchanged on PATCH) from an explicit null (clear).
 type accountInput struct {
-	Name             *string               `json:"name"`
-	Type             *string               `json:"type"`
-	Currency         *string               `json:"currency"`
-	Institution      optionalValue[string] `json:"institution"`
-	AccountNumber    optionalValue[string] `json:"accountNumber"`
-	CreditLimit      optionalValue[int64]  `json:"creditLimit"`
-	Balance          *int64                `json:"balance"`
-	OwnerType        *string               `json:"ownerType"`
-	OwnerUserID      optionalValue[string] `json:"ownerUserId"`
-	OwnerHouseholdID optionalValue[string] `json:"ownerHouseholdId"`
+	Name              *string               `json:"name"`
+	Type              *string               `json:"type"`
+	Currency          *string               `json:"currency"`
+	Institution       optionalValue[string] `json:"institution"`
+	AccountNumber     optionalValue[string] `json:"accountNumber"`
+	CreditLimit       optionalValue[int64]  `json:"creditLimit"`
+	StatementCloseDay optionalValue[int]    `json:"statementCloseDay"`
+	Balance           *int64                `json:"balance"`
+	OwnerType         *string               `json:"ownerType"`
+	OwnerUserID       optionalValue[string] `json:"ownerUserId"`
+	OwnerHouseholdID  optionalValue[string] `json:"ownerHouseholdId"`
 }
 
 type optionalValue[T any] struct {
@@ -284,6 +285,12 @@ func fieldsFromCreate(in accountInput) (store.AccountFields, error) {
 		}
 		fields.CreditLimit = in.CreditLimit.Value
 	}
+	if in.StatementCloseDay.Set && in.StatementCloseDay.Value != nil {
+		if fields.Type != "credit_card" {
+			return fields, errors.New("statementCloseDay is only valid for credit_card accounts")
+		}
+		fields.StatementCloseDay = in.StatementCloseDay.Value
+	}
 
 	if err := validateAccountFields(fields); err != nil {
 		return store.AccountFields{}, err
@@ -293,13 +300,14 @@ func fieldsFromCreate(in accountInput) (store.AccountFields, error) {
 
 func fieldsFromPatch(existing store.Account, in accountInput) (store.AccountFields, error) {
 	fields := store.AccountFields{
-		Name:          existing.Name,
-		Type:          existing.Type,
-		Currency:      existing.Currency,
-		Institution:   existing.Institution,
-		AccountNumber: existing.AccountNumber,
-		CreditLimit:   existing.CreditLimit,
-		Balance:       existing.Balance,
+		Name:              existing.Name,
+		Type:              existing.Type,
+		Currency:          existing.Currency,
+		Institution:       existing.Institution,
+		AccountNumber:     existing.AccountNumber,
+		CreditLimit:       existing.CreditLimit,
+		Balance:           existing.Balance,
+		StatementCloseDay: existing.StatementCloseDay,
 	}
 
 	if in.Name != nil {
@@ -323,10 +331,14 @@ func fieldsFromPatch(existing store.Account, in accountInput) (store.AccountFiel
 	if in.CreditLimit.Set {
 		fields.CreditLimit = in.CreditLimit.Value
 	}
+	if in.StatementCloseDay.Set {
+		fields.StatementCloseDay = in.StatementCloseDay.Value
+	}
 
 	// Leaving credit-card type discards credit-only values.
 	if fields.Type != "credit_card" {
 		fields.CreditLimit = nil
+		fields.StatementCloseDay = nil
 	}
 
 	if err := validateAccountFields(fields); err != nil {
@@ -354,6 +366,14 @@ func validateAccountFields(fields store.AccountFields) error {
 		}
 		if *fields.CreditLimit < 0 {
 			return errors.New("creditLimit must not be negative")
+		}
+	}
+	if fields.StatementCloseDay != nil {
+		if fields.Type != "credit_card" {
+			return errors.New("statementCloseDay is only valid for credit_card accounts")
+		}
+		if *fields.StatementCloseDay < 1 || *fields.StatementCloseDay > 31 {
+			return errors.New("statementCloseDay must be between 1 and 31")
 		}
 	}
 	return nil

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Plus } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, type Account, type Category, type Transaction } from '@/lib/api'
+import { api, type Account, type Category, type OwnerScopeQuery, type Transaction } from '@/lib/api'
 import { accountTypeLabel, formatMoney } from '@/lib/money'
+import { currentMonthKey, currentStatementKey, monthPeriod, statementPeriod } from '@/lib/period'
 
 import { useSpace } from '@/features/households/SpaceContext'
 import {
@@ -14,6 +16,8 @@ import {
   TxStatusBadge,
   TxTypeBadge,
 } from '@/features/transactions/display'
+import { TransactionFilterBar } from '@/features/transactions/TransactionFilterBar'
+import { useTxFilters } from '@/features/transactions/useTxFilters'
 
 type Phase<T> =
   { phase: 'loading' } | { phase: 'ok'; data: T } | { phase: 'error'; message: string }
@@ -27,33 +31,16 @@ export function AccountDetailPage() {
   const navigate = useNavigate()
   const { activeSpace, canManageSpace, scopeQuery, ownerLabel } = useSpace()
   const [state, setState] = useState<Phase<Account>>({ phase: 'loading' })
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [txError, setTxError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  const load = useCallback(() => {
+  useEffect(() => {
     api.accounts
       .get(id)
       .then((account) => setState({ phase: 'ok', data: account }))
       .catch((error: unknown) => setState({ phase: 'error', message: messageOf(error) }))
-
-    api.transactions
-      .list({ ...scopeQuery, accountId: id, limit: 200, includeScheduled: true })
-      .then((page) => setTransactions(page.data))
-      .catch((error: unknown) => setTxError(messageOf(error)))
-
-    api.categories
-      .list({ ...scopeQuery, limit: 200 })
-      .then((page) => setCategories(page.data))
-      .catch(() => setCategories([]))
-  }, [id, scopeQuery])
-
-  useEffect(() => {
-    load()
-  }, [load])
+  }, [id])
 
   async function handleDelete() {
     setDeleting(true)
@@ -101,8 +88,6 @@ export function AccountDetailPage() {
 
   const card = account.type === 'credit_card' ? account.creditCard : null
   const accountOwnerText = ownerLabel(account.ownerType, account.ownerHouseholdId)
-  const categoryName = (categoryId: string | null) =>
-    categoryId ? (categories.find((category) => category.id === categoryId)?.name ?? '—') : '—'
 
   return (
     <div>
@@ -254,122 +239,256 @@ export function AccountDetailPage() {
               <CardDescription>
                 {card
                   ? 'Read-only fields synced from the connected provider.'
-                  : 'No provider data yet. The limit above is managed manually.'}
+                  : 'No provider data yet. The limit and statement closing day are managed manually.'}
               </CardDescription>
             </CardHeader>
-            {card ? (
-              <CardContent>
-                <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                  <div className="flex justify-between gap-3 border-b py-1.5">
-                    <dt className="text-muted-foreground">Brand</dt>
-                    <dd>{card.brand ?? '—'}</dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-b py-1.5">
-                    <dt className="text-muted-foreground">Level</dt>
-                    <dd>{card.level ?? '—'}</dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-b py-1.5">
-                    <dt className="text-muted-foreground">Limit</dt>
-                    <dd className="tabular-nums">
-                      {card.limit == null ? '—' : formatMoney(card.limit, account.currency)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-b py-1.5">
-                    <dt className="text-muted-foreground">Available limit</dt>
-                    <dd className="tabular-nums">
-                      {card.availableLimit == null
-                        ? '—'
-                        : formatMoney(card.availableLimit, account.currency)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-b py-1.5">
-                    <dt className="text-muted-foreground">Closing date</dt>
-                    <dd>{card.closeDate ?? '—'}</dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-b py-1.5">
-                    <dt className="text-muted-foreground">Due date</dt>
-                    <dd>{card.dueDate ?? '—'}</dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-b py-1.5">
-                    <dt className="text-muted-foreground">Minimum payment</dt>
-                    <dd className="tabular-nums">
-                      {card.minimumPayment == null
-                        ? '—'
-                        : formatMoney(card.minimumPayment, account.currency)}
-                    </dd>
-                  </div>
-                </dl>
-              </CardContent>
-            ) : null}
+            <CardContent>
+              <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                <div className="flex justify-between gap-3 border-b py-1.5">
+                  <dt className="text-muted-foreground">Statement closing day</dt>
+                  <dd>
+                    {account.statementCloseDay != null ? `Day ${account.statementCloseDay}` : '—'}
+                  </dd>
+                </div>
+                {card ? (
+                  <>
+                    <div className="flex justify-between gap-3 border-b py-1.5">
+                      <dt className="text-muted-foreground">Brand</dt>
+                      <dd>{card.brand ?? '—'}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b py-1.5">
+                      <dt className="text-muted-foreground">Level</dt>
+                      <dd>{card.level ?? '—'}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b py-1.5">
+                      <dt className="text-muted-foreground">Limit</dt>
+                      <dd className="tabular-nums">
+                        {card.limit == null ? '—' : formatMoney(card.limit, account.currency)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b py-1.5">
+                      <dt className="text-muted-foreground">Available limit</dt>
+                      <dd className="tabular-nums">
+                        {card.availableLimit == null
+                          ? '—'
+                          : formatMoney(card.availableLimit, account.currency)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b py-1.5">
+                      <dt className="text-muted-foreground">Closing date</dt>
+                      <dd>{card.closeDate ?? '—'}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b py-1.5">
+                      <dt className="text-muted-foreground">Due date</dt>
+                      <dd>{card.dueDate ?? '—'}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b py-1.5">
+                      <dt className="text-muted-foreground">Minimum payment</dt>
+                      <dd className="tabular-nums">
+                        {card.minimumPayment == null
+                          ? '—'
+                          : formatMoney(card.minimumPayment, account.currency)}
+                      </dd>
+                    </div>
+                  </>
+                ) : null}
+              </dl>
+            </CardContent>
           </Card>
         </section>
       ) : null}
 
-      <section className="mt-6">
-        <h2
-          id="account-transactions-heading"
-          className="mb-2.5 text-[15px] font-semibold tracking-tight"
-        >
-          Transactions
-        </h2>
-        {txError ? (
-          <p className="text-sm text-destructive">{txError}</p>
+      <AccountTransactionsSection
+        account={account}
+        scopeQuery={scopeQuery}
+        canManageSpace={canManageSpace}
+      />
+    </div>
+  )
+}
+
+interface AccountTransactionsSectionProps {
+  account: Account
+  scopeQuery: OwnerScopeQuery
+  canManageSpace: boolean
+}
+
+function AccountTransactionsSection({
+  account,
+  scopeQuery,
+  canManageSpace,
+}: AccountTransactionsSectionProps) {
+  const isCreditCard = account.type === 'credit_card'
+  const closeDay = isCreditCard ? account.statementCloseDay : null
+  const useStatement = closeDay != null
+  const periodParam = useStatement ? 'statement' : 'month'
+
+  const defaultPeriodKey = useMemo(
+    () => (closeDay != null ? currentStatementKey(closeDay) : currentMonthKey()),
+    [closeDay],
+  )
+
+  const {
+    periodKey,
+    setPeriodKey,
+    filters,
+    setFilters,
+    clearAllFilters,
+    hasActiveFilters,
+    toQuery,
+  } = useTxFilters({
+    periodParam,
+    defaultPeriodKey,
+  })
+
+  const period = useMemo(
+    () => (closeDay != null ? statementPeriod(periodKey, closeDay) : monthPeriod(periodKey)),
+    [closeDay, periodKey],
+  )
+
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [tags, setTags] = useState<string[]>([])
+  const [txError, setTxError] = useState<string | null>(null)
+
+  useEffect(() => {
+    Promise.all([
+      api.categories.list({ ...scopeQuery, limit: 200 }),
+      api.transactions.tags(scopeQuery),
+    ])
+      .then(([catPage, tagResp]) => {
+        setCategories(catPage.data)
+        setTags(tagResp.data)
+      })
+      .catch(() => {
+        setCategories([])
+        setTags([])
+      })
+  }, [scopeQuery])
+
+  useEffect(() => {
+    api.transactions
+      .list(
+        toQuery(period, {
+          ...scopeQuery,
+          accountId: account.id,
+          limit: 200,
+        }),
+      )
+      .then((page) => {
+        setTxError(null)
+        setTransactions(page.data)
+      })
+      .catch((error: unknown) => setTxError(messageOf(error)))
+  }, [account.id, period, scopeQuery, toQuery])
+
+  const categoryName = (categoryId: string | null) =>
+    categoryId ? (categories.find((category) => category.id === categoryId)?.name ?? '—') : '—'
+
+  const statementHint =
+    isCreditCard && closeDay == null ? (
+      <span>
+        Showing calendar months.{' '}
+        {canManageSpace ? (
+          <Link to={`/accounts/${account.id}/edit`} className="text-primary underline">
+            Set a statement closing day
+          </Link>
         ) : (
-          <div
-            tabIndex={0}
-            role="region"
-            aria-labelledby="account-transactions-heading"
-            className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
-          >
-            <table className="w-full min-w-[640px] text-sm">
-              <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
+          'Set a statement closing day'
+        )}{' '}
+        to browse by statement period.
+      </span>
+    ) : null
+
+  return (
+    <section className="mt-6">
+      <h2
+        id="account-transactions-heading"
+        className="mb-2.5 text-[15px] font-semibold tracking-tight"
+      >
+        Transactions
+      </h2>
+
+      <TransactionFilterBar
+        period={period}
+        currentPeriodKey={defaultPeriodKey}
+        unitLabel={useStatement ? 'statement' : 'month'}
+        onPeriodChange={setPeriodKey}
+        leftSlot={
+          <Button asChild size="lg" className="rounded-full px-4">
+            <Link to="/transactions/new">
+              <Plus className="size-4" />
+              New transaction
+            </Link>
+          </Button>
+        }
+        hint={statementHint}
+        showOrigin={false}
+        categories={categories}
+        tags={tags}
+        value={filters}
+        hasActiveFilters={hasActiveFilters}
+        onChange={setFilters}
+        onClearAll={clearAllFilters}
+      />
+
+      {txError ? (
+        <p className="text-sm text-destructive">{txError}</p>
+      ) : (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="account-transactions-heading"
+          className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm"
+        >
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
+              <tr>
+                <th className="px-3 py-2.5 font-semibold">Date</th>
+                <th className="px-3 py-2.5 font-semibold">Description</th>
+                <th className="px-3 py-2.5 font-semibold">Category</th>
+                <th className="px-3 py-2.5 font-semibold">Type</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Amount</th>
+                <th className="px-3 py-2.5 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {transactions.length === 0 ? (
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">Date</th>
-                  <th className="px-3 py-2.5 font-semibold">Description</th>
-                  <th className="px-3 py-2.5 font-semibold">Category</th>
-                  <th className="px-3 py-2.5 font-semibold">Type</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Amount</th>
-                  <th className="px-3 py-2.5 font-semibold">Status</th>
+                  <td colSpan={6} className="px-3 py-6 text-center text-sm text-muted-foreground">
+                    No transactions in {period.label}.
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {transactions.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-6 text-center text-sm text-muted-foreground">
-                      No transactions on this account.
+              ) : (
+                transactions.map((transaction) => (
+                  <tr key={transaction.id} className="align-middle hover:bg-muted/60">
+                    <td className="px-3 py-2.5 whitespace-nowrap">{transaction.date}</td>
+                    <td className="px-3 py-2.5">
+                      <span>{transaction.description || '—'}</span>
+                      <InstallmentBadge installment={transaction.installment} />
+                      {transaction.source === 'synced' ? (
+                        <Badge variant="secondary" className="ml-1.5 text-[11px]">
+                          synced
+                        </Badge>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2.5">{categoryName(transaction.categoryId)}</td>
+                    <td className="px-3 py-2.5">
+                      <TxTypeBadge type={transaction.type} />
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <Amount minor={transaction.amount} currency={transaction.currency} />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <TxStatusBadge status={transaction.status} />
                     </td>
                   </tr>
-                ) : (
-                  transactions.map((transaction) => (
-                    <tr key={transaction.id} className="align-middle hover:bg-muted/60">
-                      <td className="px-3 py-2.5 whitespace-nowrap">{transaction.date}</td>
-                      <td className="px-3 py-2.5">
-                        <span>{transaction.description || '—'}</span>
-                        <InstallmentBadge installment={transaction.installment} />
-                        {transaction.source === 'synced' ? (
-                          <Badge variant="secondary" className="ml-1.5 text-[11px]">
-                            synced
-                          </Badge>
-                        ) : null}
-                      </td>
-                      <td className="px-3 py-2.5">{categoryName(transaction.categoryId)}</td>
-                      <td className="px-3 py-2.5">
-                        <TxTypeBadge type={transaction.type} />
-                      </td>
-                      <td className="px-3 py-2.5 text-right">
-                        <Amount minor={transaction.amount} currency={transaction.currency} />
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <TxStatusBadge status={transaction.status} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }

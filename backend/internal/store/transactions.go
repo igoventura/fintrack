@@ -71,9 +71,12 @@ type TransactionFields struct {
 // unless a status is requested or IncludeScheduled is set.
 type TransactionQuery struct {
 	AccountID        string
+	AccountIDs       []string
 	From             string
 	To               string
 	CategoryID       string
+	CategoryIDs      []string
+	Tags             []string
 	Type             string
 	Status           string
 	Search           string
@@ -197,6 +200,10 @@ func (s *Store) ListTransactions(ctx context.Context, scope OwnerScope, q Transa
 		args = append(args, q.AccountID)
 		where = append(where, fmt.Sprintf("t.account_id = $%d", len(args)))
 	}
+	if len(q.AccountIDs) > 0 {
+		args = append(args, q.AccountIDs)
+		where = append(where, fmt.Sprintf("t.account_id = ANY($%d::uuid[])", len(args)))
+	}
 	if q.From != "" {
 		args = append(args, q.From)
 		where = append(where, fmt.Sprintf("t.date >= $%d::date", len(args)))
@@ -208,6 +215,14 @@ func (s *Store) ListTransactions(ctx context.Context, scope OwnerScope, q Transa
 	if q.CategoryID != "" {
 		args = append(args, q.CategoryID)
 		where = append(where, fmt.Sprintf("t.category_id = $%d", len(args)))
+	}
+	if len(q.CategoryIDs) > 0 {
+		args = append(args, q.CategoryIDs)
+		where = append(where, fmt.Sprintf("t.category_id = ANY($%d::uuid[])", len(args)))
+	}
+	if len(q.Tags) > 0 {
+		args = append(args, q.Tags)
+		where = append(where, fmt.Sprintf("t.tags && $%d::text[]", len(args)))
 	}
 	if q.Type != "" {
 		args = append(args, q.Type)
@@ -255,6 +270,44 @@ func (s *Store) ListTransactions(ctx context.Context, scope OwnerScope, q Transa
 	}
 
 	return list, total, nil
+}
+
+// ListTransactionTags returns the distinct sorted tags used on active
+// transactions within the given owner scope.
+func (s *Store) ListTransactionTags(ctx context.Context, scope OwnerScope) ([]string, error) {
+	ownerWhere := "a.owner_type = 'user' AND a.owner_user_id = $1"
+	if scope.OwnerType == OwnerTypeHousehold {
+		ownerWhere = "a.owner_type = 'household' AND a.owner_household_id = $1"
+	}
+
+	query := `SELECT DISTINCT tag
+		FROM transactions t
+		JOIN accounts a ON a.id = t.account_id
+		CROSS JOIN LATERAL unnest(t.tags) AS tag
+		WHERE ` + ownerWhere + `
+		  AND a.deleted_at IS NULL
+		  AND t.deleted_at IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM reconciliation_matches rm WHERE rm.synced_transaction_id = t.id AND rm.status = 'matched')
+		ORDER BY tag ASC`
+
+	rows, err := s.pool.Query(ctx, query, scope.OwnerID)
+	if err != nil {
+		return nil, fmt.Errorf("list transaction tags: %w", err)
+	}
+	defer rows.Close()
+
+	tags := make([]string, 0)
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, fmt.Errorf("scan transaction tag: %w", err)
+		}
+		tags = append(tags, tag)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list transaction tags: %w", err)
+	}
+	return tags, nil
 }
 
 // GetTransaction returns an active transaction by id along with its account's

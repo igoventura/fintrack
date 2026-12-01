@@ -27,6 +27,7 @@ interface FormState {
   accountNumber: string
   balance: string
   creditLimit: string
+  statementCloseDay: string
   ownerKey: string
 }
 
@@ -38,6 +39,7 @@ const EMPTY_FORM: FormState = {
   accountNumber: '',
   balance: '',
   creditLimit: '',
+  statementCloseDay: '',
   ownerKey: 'user',
 }
 
@@ -65,6 +67,7 @@ export function AccountFormPage() {
     ownerKey: editing ? 'user' : defaultOwnerKey,
   }))
   const [ownerTouched, setOwnerTouched] = useState(false)
+  const [providerCloseDate, setProviderCloseDate] = useState<string | null>(null)
   const [loading, setLoading] = useState(editing)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -83,8 +86,11 @@ export function AccountFormPage() {
           accountNumber: account.accountNumber ?? '',
           balance: minorToInput(account.balance),
           creditLimit: minorToInput(account.creditLimit),
+          statementCloseDay:
+            account.statementCloseDay != null ? String(account.statementCloseDay) : '',
           ownerKey: ownerKeyFrom(account.ownerType, account.ownerHouseholdId),
         })
+        setProviderCloseDate(account.creditCard?.closeDate ?? null)
         setLoading(false)
       })
       .catch((err: unknown) => {
@@ -123,6 +129,7 @@ export function AccountFormPage() {
     }
 
     let creditLimit: number | null = null
+    let statementCloseDay: number | null = null
     if (form.type === 'credit_card') {
       creditLimit = form.creditLimit.trim() ? parseMoneyToMinor(form.creditLimit) : null
       if (form.creditLimit.trim() && creditLimit === null) {
@@ -132,6 +139,14 @@ export function AccountFormPage() {
       if (creditLimit !== null && creditLimit < 0) {
         setError('Credit limit must not be negative.')
         return
+      }
+      if (form.statementCloseDay.trim()) {
+        const parsed = Number(form.statementCloseDay.trim())
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 31) {
+          setError('Statement closing day must be a whole number between 1 and 31.')
+          return
+        }
+        statementCloseDay = parsed
       }
     }
 
@@ -146,6 +161,7 @@ export function AccountFormPage() {
       accountNumber: form.accountNumber.trim() || null,
       balance,
       creditLimit,
+      statementCloseDay,
       ownerType: isHousehold ? 'household' : 'user',
       ownerUserId: isHousehold ? null : (me?.id ?? null),
       ownerHouseholdId: targetHouseholdId,
@@ -293,18 +309,46 @@ export function AccountFormPage() {
                 />
               </div>
               {form.type === 'credit_card' ? (
-                <div className="space-y-1.5">
-                  <Label htmlFor="creditLimit">Credit limit</Label>
-                  <Input
-                    id="creditLimit"
-                    name="creditLimit"
-                    inputMode="decimal"
-                    value={form.creditLimit}
-                    onChange={(event) => update('creditLimit', event.target.value)}
-                    disabled={submitting}
-                    placeholder="5000.00"
-                  />
-                </div>
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="creditLimit">Credit limit</Label>
+                    <Input
+                      id="creditLimit"
+                      name="creditLimit"
+                      inputMode="decimal"
+                      value={form.creditLimit}
+                      onChange={(event) => update('creditLimit', event.target.value)}
+                      disabled={submitting}
+                      placeholder="5000.00"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="statementCloseDay">Statement closing day</Label>
+                    <Input
+                      id="statementCloseDay"
+                      name="statementCloseDay"
+                      type="number"
+                      min={1}
+                      max={31}
+                      inputMode="numeric"
+                      value={form.statementCloseDay}
+                      onChange={(event) => update('statementCloseDay', event.target.value)}
+                      disabled={submitting}
+                      placeholder="1–31"
+                    />
+                    {providerCloseDate ? (
+                      <p className="text-xs text-muted-foreground">
+                        Pre-filled from provider closing date ({providerCloseDate}). You can
+                        override it here.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Day of the month the statement closes (1–31). Used to group transactions by
+                        statement period.
+                      </p>
+                    )}
+                  </div>
+                </>
               ) : null}
               <div className="space-y-1.5">
                 <Label htmlFor="owner">Owner</Label>

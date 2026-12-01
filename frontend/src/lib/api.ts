@@ -97,6 +97,7 @@ export interface Account {
   accountNumber: string | null
   creditLimit: number | null
   creditCard: CreditCard | null
+  statementCloseDay: number | null
   balance: number
   ownerType: 'user' | 'household'
   ownerUserId: string | null
@@ -137,6 +138,7 @@ export interface AccountInput {
   institution?: string | null
   accountNumber?: string | null
   creditLimit?: number | null
+  statementCloseDay?: number | null
   balance?: number
   ownerType?: OwnerType
   ownerUserId?: string | null
@@ -199,9 +201,12 @@ export interface TxQuery {
   ownerType?: 'user' | 'household'
   ownerId?: string
   accountId?: string
+  accountIds?: string[]
   from?: string
   to?: string
   categoryId?: string
+  categoryIds?: string[]
+  tags?: string[]
   type?: TxType
   status?: TxStatus
   search?: string
@@ -324,6 +329,11 @@ function toQueryString<T extends object>(params: T): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === '') continue
+    if (Array.isArray(value)) {
+      if (value.length === 0) continue
+      search.set(key, value.join(','))
+      continue
+    }
     search.set(key, String(value))
   }
   const raw = search.toString()
@@ -346,6 +356,8 @@ export const api = {
   transactions: {
     list: (query: TxQuery = {}) =>
       request<Page<Transaction>>(`/v1/transactions${toQueryString(query)}`),
+    tags: (query: OwnerScopeQuery = {}) =>
+      request<{ data: string[] }>(`/v1/transactions/tags${toQueryString(query)}`),
     get: (id: string) => request<Transaction>(`/v1/transactions/${id}`),
     create: (input: TxInput) =>
       request<Transaction>('/v1/transactions', { method: 'POST', body: JSON.stringify(input) }),

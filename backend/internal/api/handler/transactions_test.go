@@ -3,7 +3,9 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +21,7 @@ const (
 
 type fakeTransactionStore struct {
 	list     []store.Transaction
+	tags     []string
 	total    int64
 	getTx    store.Transaction
 	getScope store.OwnerScope
@@ -31,11 +34,12 @@ type fakeTransactionStore struct {
 	updateID string
 	deleteID string
 
-	listCalled   bool
-	getCalled    bool
-	createCalled bool
-	updateCalled bool
-	deleteCalled bool
+	listCalled     bool
+	listTagsCalled bool
+	getCalled      bool
+	createCalled   bool
+	updateCalled   bool
+	deleteCalled   bool
 }
 
 func (f *fakeTransactionStore) ListTransactions(
@@ -45,6 +49,14 @@ func (f *fakeTransactionStore) ListTransactions(
 	f.scope = scope
 	f.query = q
 	return f.list, f.total, f.err
+}
+
+func (f *fakeTransactionStore) ListTransactionTags(
+	_ context.Context, scope store.OwnerScope,
+) ([]string, error) {
+	f.listTagsCalled = true
+	f.scope = scope
+	return f.tags, f.err
 }
 
 func (f *fakeTransactionStore) GetTransaction(
@@ -132,6 +144,7 @@ func testTransactionRouterWithMembers(
 		c.Next()
 	})
 	r.GET("/transactions", ListTransactions(txs, members))
+	r.GET("/transactions/tags", ListTransactionTags(txs, members))
 	r.POST("/transactions", CreateTransaction(txs, accounts, categories, members))
 	r.GET("/transactions/:id", GetTransaction(txs, members))
 	r.PATCH("/transactions/:id", UpdateTransaction(txs, accounts, categories, members))
@@ -185,7 +198,9 @@ func TestListTransactionsRejectsBadFilters(t *testing.T) {
 	cases := []string{
 		"/transactions?ownerType=household",
 		"/transactions?accountId=not-a-uuid",
+		"/transactions?accountIds=" + testAccountID + ",not-a-uuid",
 		"/transactions?categoryId=not-a-uuid",
+		"/transactions?categoryIds=not-a-uuid",
 		"/transactions?type=bogus",
 		"/transactions?status=bogus",
 		"/transactions?from=2026-13-01",
@@ -223,6 +238,103 @@ func TestListTransactionsRejectsForeignScope(t *testing.T) {
 	if fake.listCalled {
 		t.Error("store must not be called for a foreign scope")
 	}
+}
+
+func TestListTransactionsParsesMultiValueFilters(t *testing.T) {
+	fake := &fakeTransactionStore{list: []store.Transaction{}, total: 0}
+	r := testTransactionRouter(fake, &fakeAccountStore{}, &fakeCategoryStore{}, "u-1")
+
+	acct2 := "22222222-2222-2222-2222-222222222222"
+	cat2 := "33333333-3333-3333-3333-333333333333"
+	rec := do(t, r, http.MethodGet, "/transactions?accountIds="+testAccountID+","+acct2+","+testAccountID+
+		"&categoryIds="+testCategoryID+","+cat2+
+		"&tags=food,%20travel%20,food,", "")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	q := fake.query
+	if len(q.AccountIDs) != 2 || q.AccountIDs[0] != testAccountID || q.AccountIDs[1] != acct2 {
+		t.Errorf("AccountIDs = %v, want [%s %s]", q.AccountIDs, testAccountID, acct2)
+	}
+	if len(q.CategoryIDs) != 2 || q.CategoryIDs[0] != testCategoryID || q.CategoryIDs[1] != cat2 {
+		t.Errorf("CategoryIDs = %v, want [%s %s]", q.CategoryIDs, testCategoryID, cat2)
+	}
+	if len(q.Tags) != 2 || q.Tags[0] != "food" || q.Tags[1] != "travel" {
+		t.Errorf("Tags = %v, want [food travel]", q.Tags)
+	}
+}
+
+func TestListTransactionsRejectsTooManyMultiValueItems(t *testing.T) {
+	fake := &fakeTransactionStore{}
+	r := testTransactionRouter(fake, &fakeAccountStore{}, &fakeCategoryStore{}, "u-1")
+
+	tags := make([]string, 51)
+	for i := range tags {
+		tags[i] = fmt.Sprintf("tag-%d", i)
+	}
+	rec := do(t, r, http.MethodGet, "/transactions?tags="+strings.Join(tags, ","), "")
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
+	}
+	if fake.listCalled {
+		t.Error("store must not be called when filter exceeds limit")
+	}
+}
+
+func TestListTransactionTagsScopesToUserAndHousehold(t *testing.T) {
+	t.Run("user scope", func(t *testing.T) {
+		fake := &fakeTransactionStore{tags: []string{"food", "travel"}}
+		r := testTransactionRouter(fake, &fakeAccountStore{}, &fakeCategoryStore{}, "u-1")
+
+		rec := do(t, r, http.MethodGet, "/transactions/tags", "")
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+		}
+		if !fake.listTagsCalled || fake.scope != store.UserScope("u-1") {
+			t.Errorf("called=%v scope=%+v", fake.listTagsCalled, fake.scope)
+		}
+		var body struct {
+			Data []string `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if len(body.Data) != 2 || body.Data[0] != "food" || body.Data[1] != "travel" {
+			t.Errorf("data = %v, want [food travel]", body.Data)
+		}
+	})
+
+	t.Run("household member", func(t *testing.T) {
+		fake := &fakeTransactionStore{tags: []string{"shared"}}
+		members := &fakeMembershipStore{roles: map[string]map[string]string{testHouseholdID: {"u-1": "member"}}}
+		r := testTransactionRouterWithMembers(fake, &fakeAccountStore{}, &fakeCategoryStore{}, &fakeTransferStore{}, members, "u-1")
+
+		rec := do(t, r, http.MethodGet, "/transactions/tags?ownerType=household&ownerId="+testHouseholdID, "")
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+		}
+		if fake.scope != store.HouseholdScope(testHouseholdID) {
+			t.Errorf("scope = %+v, want household/%s", fake.scope, testHouseholdID)
+		}
+	})
+
+	t.Run("household non-member forbidden", func(t *testing.T) {
+		fake := &fakeTransactionStore{}
+		r := testTransactionRouter(fake, &fakeAccountStore{}, &fakeCategoryStore{}, "u-1")
+
+		rec := do(t, r, http.MethodGet, "/transactions/tags?ownerType=household&ownerId="+testHouseholdID, "")
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body %s)", rec.Code, rec.Body.String())
+		}
+		if fake.listTagsCalled {
+			t.Error("store must not be called for non-member")
+		}
+	})
 }
 
 func TestCreateTransactionValidation(t *testing.T) {

@@ -30,20 +30,22 @@ type CreditCard struct {
 
 // Account is an account row in the API shape (docs/assets/api.md).
 type Account struct {
-	ID                string      `json:"id"`
-	Name              string      `json:"name"`
-	Type              string      `json:"type"`
-	Currency          string      `json:"currency"`
-	Institution       *string     `json:"institution"`
-	AccountNumber     *string     `json:"accountNumber"`
-	CreditLimit       *int64      `json:"creditLimit"`
-	CreditCard        *CreditCard `json:"creditCard"`
-	Balance           int64       `json:"balance"`
-	OwnerType         string      `json:"ownerType"`
-	OwnerUserID       *string     `json:"ownerUserId"`
-	OwnerHouseholdID  *string     `json:"ownerHouseholdId"`
-	Source            string      `json:"source"`
-	ExternalAccountID *string     `json:"externalAccountId"`
+	ID            string      `json:"id"`
+	Name          string      `json:"name"`
+	Type          string      `json:"type"`
+	Currency      string      `json:"currency"`
+	Institution   *string     `json:"institution"`
+	AccountNumber *string     `json:"accountNumber"`
+	CreditLimit   *int64      `json:"creditLimit"`
+	CreditCard    *CreditCard `json:"creditCard"`
+	// StatementCloseDay is the credit-card statement closing day (1-31).
+	StatementCloseDay *int    `json:"statementCloseDay"`
+	Balance           int64   `json:"balance"`
+	OwnerType         string  `json:"ownerType"`
+	OwnerUserID       *string `json:"ownerUserId"`
+	OwnerHouseholdID  *string `json:"ownerHouseholdId"`
+	Source            string  `json:"source"`
+	ExternalAccountID *string `json:"externalAccountId"`
 	// ConnectionID links synced accounts to their open-finance connection.
 	ConnectionID *string   `json:"connectionId"`
 	Status       string    `json:"status"`
@@ -60,6 +62,8 @@ type AccountFields struct {
 	AccountNumber *string
 	CreditLimit   *int64
 	Balance       int64
+	// StatementCloseDay is only kept for credit_card accounts.
+	StatementCloseDay *int
 }
 
 // SyncedAccountFields are the fields upserted during open-finance sync.
@@ -79,7 +83,8 @@ const accountColumns = `id, name, type, currency, institution, account_number,
 	credit_limit, credit_brand, credit_level, available_credit_limit,
 	balance_due_date, balance_close_date, minimum_payment, balance,
 	owner_type, owner_user_id, owner_household_id, source,
-	external_account_id, connection_id, status, created_at, updated_at`
+	external_account_id, connection_id, status, created_at, updated_at,
+	statement_close_day`
 
 type accountRow struct {
 	id                string
@@ -105,6 +110,7 @@ type accountRow struct {
 	status            string
 	createdAt         time.Time
 	updatedAt         time.Time
+	statementCloseDay sql.NullInt16
 }
 
 func (r *accountRow) dests() []any {
@@ -114,6 +120,7 @@ func (r *accountRow) dests() []any {
 		&r.balanceDueDate, &r.balanceCloseDate, &r.minimumPayment, &r.balance,
 		&r.ownerType, &r.ownerUserID, &r.ownerHouseholdID, &r.source,
 		&r.externalAccountID, &r.connectionID, &r.status, &r.createdAt, &r.updatedAt,
+		&r.statementCloseDay,
 	}
 }
 
@@ -134,6 +141,7 @@ func (r *accountRow) account() Account {
 		ExternalAccountID: stringPtr(r.externalAccountID),
 		ConnectionID:      stringPtr(r.connectionID),
 		Status:            r.status,
+		StatementCloseDay: int16Ptr(r.statementCloseDay),
 		CreatedAt:         r.createdAt,
 		UpdatedAt:         r.updatedAt,
 	}
@@ -229,14 +237,15 @@ func (s *Store) CreateAccount(ctx context.Context, scope OwnerScope, f AccountFi
 	ownerType, ownerUserID, ownerHouseholdID := scope.OwnerColumns()
 	query := `INSERT INTO accounts
 		(name, type, currency, institution, account_number, credit_limit, balance,
-		 owner_type, owner_user_id, owner_household_id, source, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', 'active')
+		 owner_type, owner_user_id, owner_household_id, source, status, statement_close_day)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', 'active', $11)
 		RETURNING ` + accountColumns
 
 	var row accountRow
 	err := s.pool.QueryRow(ctx, query,
 		f.Name, f.Type, f.Currency, f.Institution, f.AccountNumber,
 		creditLimitArg(f), f.Balance, ownerType, ownerUserID, ownerHouseholdID,
+		statementCloseDayArg(f),
 	).Scan(row.dests()...)
 	if err != nil {
 		return Account{}, fmt.Errorf("create account: %w", err)
@@ -262,6 +271,7 @@ func (s *Store) UpdateAccount(ctx context.Context, id string, scope OwnerScope, 
 			balance_due_date   = CASE WHEN $3 = 'credit_card' THEN balance_due_date ELSE NULL END,
 			balance_close_date = CASE WHEN $3 = 'credit_card' THEN balance_close_date ELSE NULL END,
 			minimum_payment    = CASE WHEN $3 = 'credit_card' THEN minimum_payment ELSE NULL END,
+			statement_close_day = CASE WHEN $3 = 'credit_card' THEN $12::smallint ELSE NULL END,
 			balance            = $8,
 			owner_type         = $9,
 			owner_user_id      = $10,
@@ -274,6 +284,7 @@ func (s *Store) UpdateAccount(ctx context.Context, id string, scope OwnerScope, 
 	err := s.pool.QueryRow(ctx, query,
 		id, f.Name, f.Type, f.Currency, f.Institution, f.AccountNumber,
 		creditLimitArg(f), f.Balance, ownerType, ownerUserID, ownerHouseholdID,
+		statementCloseDayArg(f),
 	).Scan(row.dests()...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrAccountNotFound
@@ -361,14 +372,16 @@ func (s *Store) UpsertSyncedAccount(ctx context.Context, scope OwnerScope, f Syn
 			credit_limit, credit_brand, credit_level, available_credit_limit,
 			balance_due_date, balance_close_date, minimum_payment, balance,
 			owner_type, owner_user_id, owner_household_id,
-			source, external_account_id, connection_id, status
+			source, external_account_id, connection_id, status,
+			statement_close_day
 		)
 		VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9,
 			$10::date, $11::date, $12, $13,
 			$14, $15, $16,
-			'synced', $17, $18, 'active'
+			'synced', $17, $18, 'active',
+			CASE WHEN $2 = 'credit_card' THEN EXTRACT(DAY FROM $11::date)::smallint END
 		)
 		ON CONFLICT (source, external_account_id) WHERE external_account_id IS NOT NULL AND deleted_at IS NULL
 		DO UPDATE SET
@@ -386,6 +399,10 @@ func (s *Store) UpsertSyncedAccount(ctx context.Context, scope OwnerScope, f Syn
 			minimum_payment = EXCLUDED.minimum_payment,
 			balance = EXCLUDED.balance,
 			connection_id = EXCLUDED.connection_id,
+			-- Keep a user-set closing day; only fill it when empty.
+			statement_close_day = CASE WHEN EXCLUDED.type = 'credit_card'
+				THEN COALESCE(accounts.statement_close_day, EXCLUDED.statement_close_day)
+				ELSE NULL END,
 			updated_at = now()
 		RETURNING ` + accountColumns
 
@@ -408,6 +425,21 @@ func creditLimitArg(f AccountFields) *int64 {
 		return nil
 	}
 	return f.CreditLimit
+}
+
+func statementCloseDayArg(f AccountFields) *int {
+	if f.Type != "credit_card" {
+		return nil
+	}
+	return f.StatementCloseDay
+}
+
+func int16Ptr(v sql.NullInt16) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int16)
+	return &n
 }
 
 func stringPtr(v sql.NullString) *string {

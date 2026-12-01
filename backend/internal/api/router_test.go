@@ -67,6 +67,10 @@ func (stubTransactions) ListTransactions(
 	return nil, 0, nil
 }
 
+func (stubTransactions) ListTransactionTags(context.Context, store.OwnerScope) ([]string, error) {
+	return []string{}, nil
+}
+
 func (stubTransactions) GetTransaction(context.Context, string) (store.Transaction, store.OwnerScope, error) {
 	return store.Transaction{}, store.OwnerScope{}, store.ErrTransactionNotFound
 }

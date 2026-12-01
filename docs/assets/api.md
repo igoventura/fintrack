@@ -53,6 +53,7 @@ PATCH  /api/v1/accounts/:id
 DELETE /api/v1/accounts/:id
 
 GET    /api/v1/transactions
+GET    /api/v1/transactions/tags
 POST   /api/v1/transactions
 GET    /api/v1/transactions/:id
 PATCH  /api/v1/transactions/:id
@@ -106,6 +107,7 @@ POST   /api/v1/reconcile/unignore
   "accountNumber": "•••• 1234",
   "creditLimit": null,
   "creditCard": null,
+  "statementCloseDay": null,
   "balance": 125000,
   "ownerType": "user",
   "ownerUserId": "u1",
@@ -136,8 +138,8 @@ POST   /api/v1/reconcile/unignore
 ```
 
 - `AccountInput` (create/patch): `name`, `type`, `currency`, `institution?`, `accountNumber?`,
-  `creditLimit?`, `balance?`, `ownerType`, `ownerUserId?`/`ownerHouseholdId?`. `creditCard` is
-  ignored on input.
+  `creditLimit?`, `statementCloseDay?` (1–31, credit cards only), `balance?`, `ownerType`,
+  `ownerUserId?`/`ownerHouseholdId?`. `creditCard` is ignored on input.
 
 ### Category
 
@@ -191,9 +193,13 @@ POST   /api/v1/reconcile/unignore
   `status?`, `note?`, `tags?`. `currency` is derived from the account (a mismatched value is
   rejected); `installment` is read-only. Direct rows use `type` `income`/`expense`; transfer legs
   are created via `/transfers` and cannot be patched (`409`).
-- `TxQuery` (list filter): `ownerType?`, `ownerId?`, `accountId?`, `from?`, `to?`, `categoryId?`,
-  `type?`, `status?`, `search?`, `includeScheduled?`, `limit?`, `offset?`. The list excludes
-  scheduled rows by default; pass `status=scheduled` or `includeScheduled=true` to include them.
+- `TxQuery` (list filter): `ownerType?`, `ownerId?`, `accountId?`, `accountIds?` (comma-separated
+  UUIDs, max 50), `from?`, `to?`, `categoryId?`, `categoryIds?` (comma-separated UUIDs, max 50),
+  `tags?` (comma-separated, any-match, max 50), `type?`, `status?`, `search?`, `includeScheduled?`,
+  `limit?`, `offset?`. The list excludes scheduled rows by default; pass `status=scheduled` or
+  `includeScheduled=true` to include them.
+- `GET /api/v1/transactions/tags`: accepts `ownerType?`/`ownerId?` and returns
+  `{ "data": ["food", ...] }` — distinct sorted tags used on active transactions in scope.
 
 ### Transfer
 

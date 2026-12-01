@@ -68,6 +68,7 @@ touching persistence.
 | balance_due_date | date | Pluggy `creditData.balanceDueDate` |
 | balance_close_date | date | Pluggy `creditData.balanceCloseDate` |
 | minimum_payment | bigint | Pluggy `creditData.minimumPayment` |
+| statement_close_day | smallint | credit cards only (1–31); pre-filled from `balance_close_date`, user-editable |
 | balance | bigint | optional; credit-card debt is **negative** |
 | connection_id | uuid fk → connections.id null | added by part 05; sync traceability |
 | owner_type | text | `user`/`household` |
