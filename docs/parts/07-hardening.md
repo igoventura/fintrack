@@ -8,8 +8,11 @@
 2. Read the **Context** assets below (only those), then open the matching screen(s) in
    [`../../mockup/index.html`](../../mockup/index.html).
 3. `git checkout main && git pull`; verify the **Inputs** exist.
-4. Implement the tasks; match the mockup's layout and flows; keep within this part's scope.
-5. Mark ✅ in the tracker + this doc's Status line; commit.
+4. Implement the tasks; keep changes inside this part's scope.
+5. **UI parity:** re-check every existing screen against the mockup (this part should not change
+   layout); fix regressions and record intentional deviations in
+   [`../assets/decisions.md`](../assets/decisions.md).
+6. Mark ✅ in the tracker + this doc's Status line; commit.
 
 ## Goal
 
@@ -33,6 +36,17 @@ Production-readiness for v1.
 - [`../assets/api.md`](../assets/api.md) — error envelope, pagination.
 - [`../assets/decisions.md`](../assets/decisions.md) — open questions to revisit.
 
+## UI parity (mockup screens)
+
+This part adds no new screens. Re-check the whole app as a regression pass:
+
+- every `docs/parts/*` route (dashboard, accounts, transactions, transfers, categories,
+  investments, households, connect, reconcile);
+- shared shell + responsive collapse;
+- empty, loading and error states.
+- Part 08 is the final side-by-side audit; this pass only guards against regressions introduced by
+  hardening changes.
+
 ## Tasks
 
 - [ ] Full test coverage: matching engine, money handling, API integration tests.
@@ -45,3 +59,4 @@ Production-readiness for v1.
 ## Acceptance criteria
 
 - CI green; all prior parts' acceptance criteria still pass.
+- No UI regressions: every existing screen still matches the mockup (side-by-side check done).

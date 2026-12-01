@@ -48,8 +48,8 @@
 - Migrations: add `backend/migrations/NNNNN_name.sql` with goose `-- +goose Up/Down` blocks. They
   are embedded (`migrations/embed.go`) and applied by the API on startup; there is no separate
   migrate command. Do not change schema outside migrations.
-- Current schema: `users`, `accounts`. Deferred drift: `accounts.connection_id` (Part 05),
-  `accounts.owner_household_id` FK (Part 04), and account-delete cascade to transactions (Part 03).
+- Current schema: `users`, `accounts`, `categories`, `transactions`, `transfers`. Deferred drift:
+  `accounts.connection_id` (Part 05) and `accounts.owner_household_id` FK (Part 04).
 - The backend is the only DB client (no RLS). Every resource query must be scoped to the
   authenticated user (`owner_type='user'`, `owner_user_id`) and foreign/absent rows must return
   `404`, not leak existence. Use `middleware.UserFrom` in handlers.
@@ -66,6 +66,9 @@
 - Entry: `src/main.tsx` → `src/app/App.tsx`; protected pages render inside `src/app/AppLayout.tsx`.
   Feature folders live in `src/features/*`; the token-attaching API client and shared types are in
   `src/lib/api.ts`. Use the `@/` alias and existing `src/components/ui` components.
+- Frontend work is **not done** until the screen has been opened in `mockup/` and in the app side by
+  side; fix visible drift and record intentional deviations in `docs/assets/decisions.md`. Every
+  part doc has a **UI parity** checkpoint, and Part 08 audits every route.
 - React hooks lint (`react-hooks/set-state-in-effect`) rejects synchronous `setState` in effect
   bodies. Settle state in promise callbacks, as `HomePage` does.
 - There is no frontend unit-test runner; `bun run lint` plus `bun run build` (`tsc -b` + Vite) are

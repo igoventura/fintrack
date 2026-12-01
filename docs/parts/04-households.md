@@ -8,8 +8,11 @@
 2. Read the **Context** assets below (only those), then open the matching screen(s) in
    [`../../mockup/index.html`](../../mockup/index.html).
 3. `git checkout main && git pull`; verify the **Inputs** exist.
-4. Implement the tasks; match the mockup's layout and flows; keep within this part's scope.
-5. Mark ✅ in the tracker + this doc's Status line; commit.
+4. Implement the tasks; keep changes inside this part's scope.
+5. **UI parity:** build/adjust the frontend against the **UI parity (mockup screens)** list below;
+   open the mockup and the app side by side, fix visible differences, and record intentional
+   deviations in [`../assets/decisions.md`](../assets/decisions.md).
+6. Mark ✅ in the tracker + this doc's Status line; commit.
 
 ## Goal
 
@@ -34,6 +37,16 @@ The "both" ownership model: personal and shared accounts, with roles and authori
 - [`../assets/architecture.md`](../assets/architecture.md) — authorization model.
 - [`../assets/api.md`](../assets/api.md) — households endpoints + Household/Membership shapes.
 
+## UI parity (mockup screens)
+
+Build and verify these against the mockup before marking the part done:
+
+- `#/households` — household list/detail and member rows (roles, add by e-mail, remove).
+- Sidebar **Viewing** switcher — Personal vs each household; the active space scopes every screen.
+- Account form/detail and Categories — ownership selection (personal vs shared) and owner badges.
+- Each screen must be compared side by side with the mockup at desktop width (and narrow width for
+  the shell); record any intentional deviation in `decisions.md`.
+
 ## Tasks
 
 - [ ] Migrations: `households`, `household_members` (and the deferred FK from
@@ -48,3 +61,5 @@ The "both" ownership model: personal and shared accounts, with roles and authori
 - Two users can share an account; non-members get `403`.
 - Role rules enforced (architecture §Authorization); household delete is blocked while shared
   accounts exist.
+- The household screens, Viewing switcher and ownership selection match the mockup (side-by-side
+  check done; intentional deviations recorded).

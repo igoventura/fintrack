@@ -54,7 +54,8 @@ only the assets it references — never the whole repo.
 3. Read the **Context** assets it links (only those).
 4. Verify the **Inputs** (preconditions) exist; implement the tasks, matching the mockup screens
    and flows; satisfy the **Outputs** (contracts).
-5. Verify acceptance criteria, then mark the part done (tracker + Status line).
+5. Verify acceptance criteria, then mark the part done (tracker + Status line). Every part doc has
+   a **UI parity** checkpoint for its screens; Part 08 is the final audit of every route.
 
 ## Session handoff
 
@@ -70,11 +71,12 @@ Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.
 | Part 00 — Scaffold & tooling | [parts/00-scaffold.md](parts/00-scaffold.md) | ✅ done |
 | Part 01 — Authentication | [parts/01-auth.md](parts/01-auth.md) | ✅ done |
 | Part 02 — Accounts CRUD | [parts/02-accounts.md](parts/02-accounts.md) | ✅ done |
-| Part 03 — Transactions CRUD | [parts/03-transactions.md](parts/03-transactions.md) | ⬜ not started |
+| Part 03 — Transactions CRUD | [parts/03-transactions.md](parts/03-transactions.md) | ✅ done |
 | Part 04 — Households & sharing | [parts/04-households.md](parts/04-households.md) | ⬜ not started |
 | Part 05 — Open finance sync | [parts/05-pluggy.md](parts/05-pluggy.md) | ⬜ not started (deferred: Pluggy app at kickoff) |
 | Part 06 — Reconciliation | [parts/06-reconciliation.md](parts/06-reconciliation.md) | ⬜ not started |
 | Part 07 — Hardening & polish | [parts/07-hardening.md](parts/07-hardening.md) | ⬜ not started |
+| Part 08 — Mockup parity audit | [parts/08-mockup-audit.md](parts/08-mockup-audit.md) | ⬜ not started |
 
 Status legend: ⬜ not started · 🔵 in progress · ✅ done.
 
@@ -100,6 +102,9 @@ must reproduce the corresponding screen:
 Before marking a UI task done, open the mockup and the implementation side by side and fix visible
 differences. If a deviation is intentional (for example a screen that ships in a later part), record
 it in [`assets/decisions.md`](assets/decisions.md).
+
+Each part doc repeats this as a **UI parity (mockup screens)** checkpoint; Part 08
+([`parts/08-mockup-audit.md`](parts/08-mockup-audit.md)) is the final audit of every shipped route.
 
 ## Session kickoff (canonical)
 

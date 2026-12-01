@@ -12,9 +12,13 @@ and `git status` / recent commits — then fill in these sections in the file:
 2. **Done this session** — concrete work completed: files changed, commits, decisions made.
 3. **Drift** — any place the implementation differs from the docs; note whether
    `docs/assets/decisions.md` needs updating.
-4. **Next** — the remaining Tasks and Acceptance criteria for the current part, in order
-   (copy from the part doc).
-5. **Blockers / open questions** — anything unresolved (missing credentials, pending
+4. **UI parity** — if this session touched the frontend, list every mockup screen opened and
+   compared side by side with the app, the visible differences fixed, and any remaining or
+   intentional deviations (with the `decisions.md` entry). If no screen was compared, say so
+   explicitly — frontend work is not done until it has been checked against the mockup.
+5. **Next** — the remaining Tasks and Acceptance criteria for the current part, in order
+   (copy from the part doc), including its **UI parity (mockup screens)** list.
+6. **Blockers / open questions** — anything unresolved (missing credentials, pending
    decisions, etc.).
 
 Rules:
