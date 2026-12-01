@@ -63,57 +63,72 @@ export function AccountDetailPage() {
 
   const account = state.data
   const card = account.type === 'credit_card' ? account.creditCard : null
+  const ownerLabel = account.ownerType === 'household' ? 'Shared' : 'Personal'
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link to="/accounts" className="text-sm text-muted-foreground hover:underline">
-            ← Accounts
-          </Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{account.name}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{accountTypeLabel(account.type)}</Badge>
-            <Badge variant={account.source === 'synced' ? 'secondary' : 'outline'}>
-              {account.source}
-            </Badge>
-            <Badge variant={account.status === 'active' ? 'secondary' : 'outline'}>
-              {account.status}
-            </Badge>
-            <span className="text-sm text-muted-foreground">
-              {account.currency}
-              {account.institution ? ` · ${account.institution}` : ''}
-            </span>
-          </div>
+    <div>
+      <header className="mb-[18px]">
+        <Link to="/accounts" className="text-sm text-muted-foreground hover:underline">
+          ← Accounts
+        </Link>
+        <h1 className="mt-1 text-[22px] font-semibold tracking-tight">{account.name}</h1>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Badge variant="outline">{accountTypeLabel(account.type)}</Badge>
+          <Badge variant={account.source === 'synced' ? 'secondary' : 'outline'}>
+            {account.source}
+          </Badge>
+          <Badge variant={account.status === 'active' ? 'secondary' : 'outline'}>
+            {account.status}
+          </Badge>
+          <span>
+            {account.currency}
+            {account.institution ? ` · ${account.institution}` : ''} · {ownerLabel}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline">
-            <Link to={`/accounts/${account.id}/edit`}>Edit</Link>
-          </Button>
-          {confirming ? (
-            <>
-              <Button variant="ghost" onClick={() => setConfirming(false)} disabled={deleting}>
-                Cancel
-              </Button>
-              <Button variant="destructive" onClick={() => void handleDelete()} disabled={deleting}>
-                {deleting ? 'Deleting…' : 'Delete account'}
-              </Button>
-            </>
-          ) : (
-            <Button variant="destructive" onClick={() => setConfirming(true)}>
-              Delete
+      </header>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button asChild size="lg">
+          <Link to={`/accounts/${account.id}/edit`}>Edit</Link>
+        </Button>
+        {confirming ? (
+          <>
+            <Button
+              size="lg"
+              variant="ghost"
+              onClick={() => setConfirming(false)}
+              disabled={deleting}
+            >
+              Cancel
             </Button>
-          )}
-        </div>
+            <Button
+              size="lg"
+              variant="destructive"
+              onClick={() => void handleDelete()}
+              disabled={deleting}
+            >
+              {deleting ? 'Deleting…' : 'Delete account'}
+            </Button>
+          </>
+        ) : (
+          <Button
+            size="lg"
+            variant="ghost"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => setConfirming(true)}
+          >
+            Delete
+          </Button>
+        )}
       </div>
 
       {actionError ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="mb-4 text-sm text-destructive" role="alert">
           {actionError}
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="mb-5 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <Card size="sm">
           <CardHeader>
             <CardDescription>
@@ -126,12 +141,21 @@ export function AccountDetailPage() {
         </Card>
         <Card size="sm">
           <CardHeader>
-            <CardDescription>Credit limit</CardDescription>
+            <CardDescription>{card ? 'Available limit' : 'Credit limit'}</CardDescription>
             <CardTitle className="text-xl tabular-nums">
-              {account.creditLimit == null
-                ? '—'
-                : formatMoney(account.creditLimit, account.currency)}
+              {card
+                ? card.availableLimit == null
+                  ? '—'
+                  : formatMoney(card.availableLimit, account.currency)
+                : account.creditLimit == null
+                  ? '—'
+                  : formatMoney(account.creditLimit, account.currency)}
             </CardTitle>
+            {card ? (
+              <p className="text-xs text-muted-foreground">
+                of {card.limit == null ? '—' : formatMoney(card.limit, account.currency)}
+              </p>
+            ) : null}
           </CardHeader>
         </Card>
         <Card size="sm">
@@ -140,63 +164,75 @@ export function AccountDetailPage() {
             <CardTitle className="text-base">{account.accountNumber ?? '—'}</CardTitle>
           </CardHeader>
         </Card>
+        <Card size="sm">
+          <CardHeader>
+            <CardDescription>Status</CardDescription>
+            <CardTitle className="text-base">
+              <Badge variant={account.status === 'active' ? 'secondary' : 'outline'}>
+                {account.status}
+              </Badge>
+            </CardTitle>
+          </CardHeader>
+        </Card>
       </div>
 
       {account.type === 'credit_card' ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Credit card</CardTitle>
-            <CardDescription>
-              {card
-                ? 'Read-only fields synced from the connected provider.'
-                : 'No provider data yet. The limit above is managed manually.'}
-            </CardDescription>
-          </CardHeader>
-          {card ? (
-            <CardContent>
-              <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                <div className="flex justify-between gap-3 border-b py-1.5">
-                  <dt className="text-muted-foreground">Brand</dt>
-                  <dd>{card.brand ?? '—'}</dd>
-                </div>
-                <div className="flex justify-between gap-3 border-b py-1.5">
-                  <dt className="text-muted-foreground">Level</dt>
-                  <dd>{card.level ?? '—'}</dd>
-                </div>
-                <div className="flex justify-between gap-3 border-b py-1.5">
-                  <dt className="text-muted-foreground">Limit</dt>
-                  <dd className="tabular-nums">
-                    {card.limit == null ? '—' : formatMoney(card.limit, account.currency)}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3 border-b py-1.5">
-                  <dt className="text-muted-foreground">Available limit</dt>
-                  <dd className="tabular-nums">
-                    {card.availableLimit == null
-                      ? '—'
-                      : formatMoney(card.availableLimit, account.currency)}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3 border-b py-1.5">
-                  <dt className="text-muted-foreground">Closing date</dt>
-                  <dd>{card.closeDate ?? '—'}</dd>
-                </div>
-                <div className="flex justify-between gap-3 border-b py-1.5">
-                  <dt className="text-muted-foreground">Due date</dt>
-                  <dd>{card.dueDate ?? '—'}</dd>
-                </div>
-                <div className="flex justify-between gap-3 border-b py-1.5">
-                  <dt className="text-muted-foreground">Minimum payment</dt>
-                  <dd className="tabular-nums">
-                    {card.minimumPayment == null
-                      ? '—'
-                      : formatMoney(card.minimumPayment, account.currency)}
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-          ) : null}
-        </Card>
+        <section className="mt-6">
+          <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">Credit card</h2>
+          <Card>
+            <CardHeader>
+              <CardDescription>
+                {card
+                  ? 'Read-only fields synced from the connected provider.'
+                  : 'No provider data yet. The limit above is managed manually.'}
+              </CardDescription>
+            </CardHeader>
+            {card ? (
+              <CardContent>
+                <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                  <div className="flex justify-between gap-3 border-b py-1.5">
+                    <dt className="text-muted-foreground">Brand</dt>
+                    <dd>{card.brand ?? '—'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b py-1.5">
+                    <dt className="text-muted-foreground">Level</dt>
+                    <dd>{card.level ?? '—'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b py-1.5">
+                    <dt className="text-muted-foreground">Limit</dt>
+                    <dd className="tabular-nums">
+                      {card.limit == null ? '—' : formatMoney(card.limit, account.currency)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b py-1.5">
+                    <dt className="text-muted-foreground">Available limit</dt>
+                    <dd className="tabular-nums">
+                      {card.availableLimit == null
+                        ? '—'
+                        : formatMoney(card.availableLimit, account.currency)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b py-1.5">
+                    <dt className="text-muted-foreground">Closing date</dt>
+                    <dd>{card.closeDate ?? '—'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b py-1.5">
+                    <dt className="text-muted-foreground">Due date</dt>
+                    <dd>{card.dueDate ?? '—'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b py-1.5">
+                    <dt className="text-muted-foreground">Minimum payment</dt>
+                    <dd className="tabular-nums">
+                      {card.minimumPayment == null
+                        ? '—'
+                        : formatMoney(card.minimumPayment, account.currency)}
+                    </dd>
+                  </div>
+                </dl>
+              </CardContent>
+            ) : null}
+          </Card>
+        </section>
       ) : null}
     </div>
   )

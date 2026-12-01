@@ -152,18 +152,18 @@ export function AccountFormPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div>
+      <header className="mb-[18px]">
         <Link to="/accounts" className="text-sm text-muted-foreground hover:underline">
           ← Accounts
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+        <h1 className="mt-1 text-[22px] font-semibold tracking-tight">
           {editing ? 'Edit account' : 'New account'}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Amounts are entered in the account currency; the API stores integer minor units.
         </p>
-      </div>
+      </header>
 
       <Card>
         <CardHeader>

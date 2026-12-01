@@ -55,21 +55,23 @@ export function AccountsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Accounts</h1>
-          <p className="text-sm text-muted-foreground">
-            Personal accounts and credit cards. Household sharing arrives in a later part.
-          </p>
-        </div>
-        <Button asChild>
+    <div>
+      <header className="mb-[18px]">
+        <h1 className="text-[22px] font-semibold tracking-tight">Accounts</h1>
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Badge variant="secondary">Personal</Badge>
+          <span>— accounts in your selected space.</span>
+        </p>
+      </header>
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Button asChild size="lg">
           <Link to="/accounts/new">New account</Link>
         </Button>
       </div>
 
       {actionError ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="mb-4 text-sm text-destructive" role="alert">
           {actionError}
         </p>
       ) : null}
@@ -97,23 +99,23 @@ export function AccountsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-left text-muted-foreground">
+        <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
               <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Type</th>
-                <th className="px-4 py-3 font-medium">Currency</th>
-                <th className="px-4 py-3 text-right font-medium">Balance</th>
-                <th className="px-4 py-3 font-medium">Source</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 text-right font-medium">Actions</th>
+                <th className="px-3 py-2.5 font-semibold">Name</th>
+                <th className="px-3 py-2.5 font-semibold">Type</th>
+                <th className="px-3 py-2.5 font-semibold">Currency</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Balance</th>
+                <th className="px-3 py-2.5 font-semibold">Source</th>
+                <th className="px-3 py-2.5 font-semibold">Status</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-border">
               {state.data.map((account) => (
-                <tr key={account.id} className="align-middle">
-                  <td className="px-4 py-3">
+                <tr key={account.id} className="align-middle hover:bg-muted/60">
+                  <td className="px-3 py-2.5">
                     <Link to={`/accounts/${account.id}`} className="font-medium hover:underline">
                       {account.name}
                     </Link>
@@ -121,23 +123,23 @@ export function AccountsPage() {
                       <p className="text-xs text-muted-foreground">{account.institution}</p>
                     ) : null}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2.5">
                     <Badge variant="outline">{accountTypeLabel(account.type)}</Badge>
                   </td>
-                  <td className="px-4 py-3">{account.currency}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">
+                  <td className="px-3 py-2.5">{account.currency}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
                     {formatMoney(account.balance, account.currency)}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2.5">
                     <Badge variant={account.source === 'synced' ? 'secondary' : 'outline'}>
                       {account.source}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2.5">
                     <Badge variant={statusVariant(account.status)}>{account.status}</Badge>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-2">
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center justify-end gap-1">
                       {confirmingId === account.id ? (
                         <>
                           <span className="text-xs text-muted-foreground">Delete?</span>
