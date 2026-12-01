@@ -35,6 +35,28 @@ func (s stubUsers) EnsureUser(context.Context, string, string, string) (store.Us
 	return s.user, s.err
 }
 
+type stubAccounts struct{}
+
+func (stubAccounts) ListAccounts(context.Context, string, int, int) ([]store.Account, int64, error) {
+	return nil, 0, nil
+}
+
+func (stubAccounts) GetAccount(context.Context, string, string) (store.Account, error) {
+	return store.Account{}, store.ErrAccountNotFound
+}
+
+func (stubAccounts) CreateAccount(context.Context, string, store.AccountFields) (store.Account, error) {
+	return store.Account{}, nil
+}
+
+func (stubAccounts) UpdateAccount(context.Context, string, string, store.AccountFields) (store.Account, error) {
+	return store.Account{}, store.ErrAccountNotFound
+}
+
+func (stubAccounts) DeleteAccount(context.Context, string, string) error {
+	return store.ErrAccountNotFound
+}
+
 func newServer() *httptest.Server {
 	return newServerWithAuth(stubVerifier{err: errors.New("unauthenticated")}, stubUsers{})
 }
@@ -45,6 +67,7 @@ func newServerWithAuth(verifier middleware.TokenVerifier, users middleware.UserP
 		Logger:         logger,
 		StartedAt:      time.Now(),
 		AuthMiddleware: middleware.Auth(verifier, users),
+		Accounts:       stubAccounts{},
 	}))
 }
 

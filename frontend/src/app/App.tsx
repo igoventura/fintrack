@@ -1,5 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 
+import { AppLayout } from '@/app/AppLayout'
+import { AccountDetailPage } from '@/features/accounts/AccountDetailPage'
+import { AccountFormPage } from '@/features/accounts/AccountFormPage'
+import { AccountsPage } from '@/features/accounts/AccountsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { HomePage } from '@/features/home/HomePage'
@@ -18,13 +22,18 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route
-        path="/"
         element={
           <RequireAuth>
-            <HomePage />
+            <AppLayout />
           </RequireAuth>
         }
-      />
+      >
+        <Route path="/" element={<HomePage />} />
+        <Route path="/accounts" element={<AccountsPage />} />
+        <Route path="/accounts/new" element={<AccountFormPage />} />
+        <Route path="/accounts/:id" element={<AccountDetailPage />} />
+        <Route path="/accounts/:id/edit" element={<AccountFormPage />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

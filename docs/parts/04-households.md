@@ -35,7 +35,8 @@ The "both" ownership model: personal and shared accounts, with roles and authori
 
 ## Tasks
 
-- [ ] Migrations: `households`, `household_members`.
+- [ ] Migrations: `households`, `household_members` (and the deferred FK from
+      `accounts.owner_household_id` / `categories.owner_household_id`).
 - [ ] Backend: households CRUD; membership (direct-add by email, roles, remove).
 - [ ] Backend: authorization layer — resolve caller scopes; enforce read/write per role.
 - [ ] Backend: account/category ownership toggle (`user`/`household`).

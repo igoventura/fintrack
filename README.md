@@ -4,9 +4,9 @@ Personal finance tracker with bank sync behind a provider adapter ([Pluggy.ai](h
 v1) and account reconciliation. Multi-user (personal + shared household accounts), multi-currency
 (native currency per account, no FX conversion in v1).
 
-> **Status:** Part 01 (authentication) done — Google/e-mail sign-in through Supabase, JWT-verified
-> API with auto-provisioned users. Features land part by part; see the tracker in
-> [`docs/PROJECT.md`](docs/PROJECT.md).
+> **Status:** Part 02 (accounts) done — authenticated CRUD for personal accounts and credit cards,
+> including a read-only credit-card panel. Authentication from Part 01 is in place. Features land
+> part by part; see the tracker in [`docs/PROJECT.md`](docs/PROJECT.md).
 
 ## Quickstart
 

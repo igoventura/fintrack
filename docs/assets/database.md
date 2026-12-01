@@ -215,7 +215,10 @@ One `goose` migration per logical change, applied in order; forward-only in norm
 Seed default categories via a separate idempotent step.
 
 Part 05 adds `connection_id` to `accounts` and `investments` via `ALTER TABLE` (the
-`connections` table does not exist yet when parts 02–03 create those tables).
+`connections` table does not exist yet when parts 02–03 create those tables). For the same
+reason, Part 02 creates `accounts.owner_household_id` as a plain uuid and Part 04 adds its FK when
+it creates `households`. Part 02 ships the account soft delete; the transaction cascade is added
+with the `transactions` table in Part 03.
 
 ## RLS
 

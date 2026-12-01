@@ -18,6 +18,7 @@ type RouterConfig struct {
 	Logger         *slog.Logger
 	StartedAt      time.Time
 	AuthMiddleware gin.HandlerFunc
+	Accounts       handler.AccountStore
 }
 
 // NewRouter builds the Gin engine with global middleware and routes.
@@ -25,6 +26,9 @@ type RouterConfig struct {
 func NewRouter(cfg RouterConfig) *gin.Engine {
 	if cfg.AuthMiddleware == nil {
 		panic("api: AuthMiddleware is required")
+	}
+	if cfg.Accounts == nil {
+		panic("api: Accounts store is required")
 	}
 
 	r := gin.New()
@@ -44,6 +48,13 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 	v1 := r.Group("/api/v1")
 	v1.Use(cfg.AuthMiddleware)
 	v1.GET("/me", handler.Me())
+
+	accounts := v1.Group("/accounts")
+	accounts.GET("", handler.ListAccounts(cfg.Accounts))
+	accounts.POST("", handler.CreateAccount(cfg.Accounts))
+	accounts.GET("/:id", handler.GetAccount(cfg.Accounts))
+	accounts.PATCH("/:id", handler.UpdateAccount(cfg.Accounts))
+	accounts.DELETE("/:id", handler.DeleteAccount(cfg.Accounts))
 
 	return r
 }

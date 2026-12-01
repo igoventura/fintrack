@@ -72,6 +72,7 @@ func run() error {
 		Logger:         logger,
 		StartedAt:      startedAt,
 		AuthMiddleware: middleware.Auth(verifier, db),
+		Accounts:       db,
 	})
 
 	srv := &http.Server{

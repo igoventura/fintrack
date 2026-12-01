@@ -1,0 +1,305 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// ErrAccountNotFound is returned when an account does not exist, is soft
+// deleted, or belongs to another user. Callers map it to 404 so ownership
+// cannot be probed.
+var ErrAccountNotFound = errors.New("account not found")
+
+// CreditCard is the read-only creditData block synced from the provider.
+// Manual cards only carry Account.CreditLimit, so this stays nil until Part 05.
+type CreditCard struct {
+	Brand          *string `json:"brand"`
+	Level          *string `json:"level"`
+	Limit          *int64  `json:"limit"`
+	AvailableLimit *int64  `json:"availableLimit"`
+	DueDate        *string `json:"dueDate"`
+	CloseDate      *string `json:"closeDate"`
+	MinimumPayment *int64  `json:"minimumPayment"`
+}
+
+// Account is an account row in the API shape (docs/assets/api.md).
+type Account struct {
+	ID                string      `json:"id"`
+	Name              string      `json:"name"`
+	Type              string      `json:"type"`
+	Currency          string      `json:"currency"`
+	Institution       *string     `json:"institution"`
+	AccountNumber     *string     `json:"accountNumber"`
+	CreditLimit       *int64      `json:"creditLimit"`
+	CreditCard        *CreditCard `json:"creditCard"`
+	Balance           int64       `json:"balance"`
+	OwnerType         string      `json:"ownerType"`
+	OwnerUserID       *string     `json:"ownerUserId"`
+	OwnerHouseholdID  *string     `json:"ownerHouseholdId"`
+	Source            string      `json:"source"`
+	ExternalAccountID *string     `json:"externalAccountId"`
+	// ConnectionID is part of the API contract but its column arrives in Part 05.
+	ConnectionID *string   `json:"connectionId"`
+	Status       string    `json:"status"`
+	CreatedAt    time.Time `json:"-"`
+	UpdatedAt    time.Time `json:"-"`
+}
+
+// AccountFields are the user-editable columns shared by create and update.
+type AccountFields struct {
+	Name          string
+	Type          string
+	Currency      string
+	Institution   *string
+	AccountNumber *string
+	CreditLimit   *int64
+	Balance       int64
+}
+
+const accountColumns = `id, name, type, currency, institution, account_number,
+	credit_limit, credit_brand, credit_level, available_credit_limit,
+	balance_due_date, balance_close_date, minimum_payment, balance,
+	owner_type, owner_user_id, owner_household_id, source,
+	external_account_id, status, created_at, updated_at`
+
+type accountRow struct {
+	id                string
+	name              string
+	typ               string
+	currency          string
+	institution       sql.NullString
+	accountNumber     sql.NullString
+	creditLimit       sql.NullInt64
+	creditBrand       sql.NullString
+	creditLevel       sql.NullString
+	availableLimit    sql.NullInt64
+	balanceDueDate    pgtype.Date
+	balanceCloseDate  pgtype.Date
+	minimumPayment    sql.NullInt64
+	balance           int64
+	ownerType         string
+	ownerUserID       sql.NullString
+	ownerHouseholdID  sql.NullString
+	source            string
+	externalAccountID sql.NullString
+	status            string
+	createdAt         time.Time
+	updatedAt         time.Time
+}
+
+func (r *accountRow) dests() []any {
+	return []any{
+		&r.id, &r.name, &r.typ, &r.currency, &r.institution, &r.accountNumber,
+		&r.creditLimit, &r.creditBrand, &r.creditLevel, &r.availableLimit,
+		&r.balanceDueDate, &r.balanceCloseDate, &r.minimumPayment, &r.balance,
+		&r.ownerType, &r.ownerUserID, &r.ownerHouseholdID, &r.source,
+		&r.externalAccountID, &r.status, &r.createdAt, &r.updatedAt,
+	}
+}
+
+func (r *accountRow) account() Account {
+	account := Account{
+		ID:                r.id,
+		Name:              r.name,
+		Type:              r.typ,
+		Currency:          r.currency,
+		Institution:       stringPtr(r.institution),
+		AccountNumber:     stringPtr(r.accountNumber),
+		CreditLimit:       int64Ptr(r.creditLimit),
+		Balance:           r.balance,
+		OwnerType:         r.ownerType,
+		OwnerUserID:       stringPtr(r.ownerUserID),
+		OwnerHouseholdID:  stringPtr(r.ownerHouseholdID),
+		Source:            r.source,
+		ExternalAccountID: stringPtr(r.externalAccountID),
+		Status:            r.status,
+		CreatedAt:         r.createdAt,
+		UpdatedAt:         r.updatedAt,
+	}
+
+	if r.typ == "credit_card" {
+		brand := stringPtr(r.creditBrand)
+		level := stringPtr(r.creditLevel)
+		limit := int64Ptr(r.creditLimit)
+		available := int64Ptr(r.availableLimit)
+		due := datePtr(r.balanceDueDate)
+		closeDate := datePtr(r.balanceCloseDate)
+		minimum := int64Ptr(r.minimumPayment)
+		if brand != nil || level != nil || available != nil || due != nil ||
+			closeDate != nil || minimum != nil {
+			account.CreditCard = &CreditCard{
+				Brand:          brand,
+				Level:          level,
+				Limit:          limit,
+				AvailableLimit: available,
+				DueDate:        due,
+				CloseDate:      closeDate,
+				MinimumPayment: minimum,
+			}
+		}
+	}
+
+	return account
+}
+
+// ListAccounts returns the caller's personal accounts, newest first, plus the
+// total count for pagination.
+func (s *Store) ListAccounts(ctx context.Context, userID string, limit, offset int) ([]Account, int64, error) {
+	query := `SELECT ` + accountColumns + `, count(*) OVER()
+		FROM accounts
+		WHERE owner_type = 'user' AND owner_user_id = $1 AND deleted_at IS NULL
+		ORDER BY created_at DESC, id DESC
+		LIMIT $2 OFFSET $3`
+
+	rows, err := s.pool.Query(ctx, query, userID, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list accounts: %w", err)
+	}
+	defer rows.Close()
+
+	accounts := make([]Account, 0, limit)
+	var total int64
+	for rows.Next() {
+		var row accountRow
+		var count int64
+		if err := rows.Scan(append(row.dests(), &count)...); err != nil {
+			return nil, 0, fmt.Errorf("scan account: %w", err)
+		}
+		accounts = append(accounts, row.account())
+		total = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("list accounts: %w", err)
+	}
+
+	return accounts, total, nil
+}
+
+// GetAccount returns one of the caller's personal accounts.
+func (s *Store) GetAccount(ctx context.Context, userID, id string) (Account, error) {
+	query := `SELECT ` + accountColumns + `
+		FROM accounts
+		WHERE id = $1 AND owner_type = 'user' AND owner_user_id = $2
+		  AND deleted_at IS NULL`
+
+	var row accountRow
+	err := s.pool.QueryRow(ctx, query, id, userID).Scan(row.dests()...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Account{}, ErrAccountNotFound
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("get account: %w", err)
+	}
+	return row.account(), nil
+}
+
+// CreateAccount inserts a manual, personal account owned by userID.
+func (s *Store) CreateAccount(ctx context.Context, userID string, f AccountFields) (Account, error) {
+	query := `INSERT INTO accounts
+		(name, type, currency, institution, account_number, credit_limit, balance,
+		 owner_type, owner_user_id, source, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'user', $8, 'manual', 'active')
+		RETURNING ` + accountColumns
+
+	var row accountRow
+	err := s.pool.QueryRow(ctx, query,
+		f.Name, f.Type, f.Currency, f.Institution, f.AccountNumber,
+		creditLimitArg(f), f.Balance, userID,
+	).Scan(row.dests()...)
+	if err != nil {
+		return Account{}, fmt.Errorf("create account: %w", err)
+	}
+	return row.account(), nil
+}
+
+// UpdateAccount replaces the editable fields of one of the caller's personal
+// accounts. Credit-data columns are read-only and cleared if the type changes
+// away from credit_card.
+func (s *Store) UpdateAccount(ctx context.Context, userID, id string, f AccountFields) (Account, error) {
+	query := `UPDATE accounts SET
+			name             = $3,
+			type             = $4,
+			currency         = $5,
+			institution      = $6,
+			account_number   = $7,
+			credit_limit     = CASE WHEN $4 = 'credit_card' THEN $8::bigint ELSE NULL END,
+			credit_brand     = CASE WHEN $4 = 'credit_card' THEN credit_brand ELSE NULL END,
+			credit_level     = CASE WHEN $4 = 'credit_card' THEN credit_level ELSE NULL END,
+			available_credit_limit = CASE WHEN $4 = 'credit_card' THEN available_credit_limit ELSE NULL END,
+			balance_due_date = CASE WHEN $4 = 'credit_card' THEN balance_due_date ELSE NULL END,
+			balance_close_date = CASE WHEN $4 = 'credit_card' THEN balance_close_date ELSE NULL END,
+			minimum_payment  = CASE WHEN $4 = 'credit_card' THEN minimum_payment ELSE NULL END,
+			balance          = $9,
+			updated_at       = now()
+		WHERE id = $1 AND owner_type = 'user' AND owner_user_id = $2
+		  AND deleted_at IS NULL
+		RETURNING ` + accountColumns
+
+	var row accountRow
+	err := s.pool.QueryRow(ctx, query,
+		id, userID, f.Name, f.Type, f.Currency, f.Institution, f.AccountNumber,
+		creditLimitArg(f), f.Balance,
+	).Scan(row.dests()...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Account{}, ErrAccountNotFound
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("update account: %w", err)
+	}
+	return row.account(), nil
+}
+
+// DeleteAccount soft deletes one of the caller's personal accounts. Transaction
+// cascade lands with the transactions table in Part 03.
+func (s *Store) DeleteAccount(ctx context.Context, userID, id string) error {
+	const query = `UPDATE accounts
+		SET deleted_at = now(), updated_at = now()
+		WHERE id = $1 AND owner_type = 'user' AND owner_user_id = $2
+		  AND deleted_at IS NULL`
+
+	tag, err := s.pool.Exec(ctx, query, id, userID)
+	if err != nil {
+		return fmt.Errorf("delete account: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrAccountNotFound
+	}
+	return nil
+}
+
+func creditLimitArg(f AccountFields) *int64 {
+	if f.Type != "credit_card" {
+		return nil
+	}
+	return f.CreditLimit
+}
+
+func stringPtr(v sql.NullString) *string {
+	if !v.Valid {
+		return nil
+	}
+	s := v.String
+	return &s
+}
+
+func int64Ptr(v sql.NullInt64) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	n := v.Int64
+	return &n
+}
+
+func datePtr(v pgtype.Date) *string {
+	if !v.Valid {
+		return nil
+	}
+	s := v.Time.Format("2006-01-02")
+	return &s
+}

@@ -33,6 +33,9 @@
 | Transfers | explicit `POST/DELETE /api/v1/transfers`; same currency only; atomic two-sided write; excluded from reconciliation except exact external id | gives transfers a clear contract and prevents double-counting |
 | Household membership | direct-add an existing user by email in v1 (no invitation email/accept flow) | no email infrastructure needed; invitations can be added later |
 | Delete semantics | account soft-delete cascades its transactions; category delete nulls `category_id` on transactions; household delete is blocked while shared accounts exist | predictable, auditable data integrity |
+| Accounts `connection_id` timing | omitted from the Part 02 `accounts` table; Part 05 adds it via `ALTER TABLE` | `connections` does not exist yet; follows `database.md` and the Part 02 kickoff drift note |
+| Account delete cascade timing | Part 02 soft-deletes the account only; the transaction cascade lands with the `transactions` table in Part 03 | the table does not exist in Part 02, so the cascade cannot be referenced without a fake FK |
+| Account household FK timing | `accounts.owner_household_id` is a plain uuid in Part 02; Part 04 adds the FK when `households` exists | owner columns are part of the Part 02 contract, but households arrive in Part 04 |
 | Soft-delete indexes | partial unique indexes include `deleted_at IS NULL` | re-syncing after a soft delete must not collide with the old row |
 | Connections | `connection_id` on accounts + investments; `DELETE /api/v1/connections/:id` disconnects (keeps data); owner (personal/household) chosen at connect | traceability, clean disconnect, and explicit sharing destination |
 | JWT verification | verify via Supabase JWKS (cached) with issuer/audience; HS256 secret as fallback | Supabase now issues asymmetric signing keys by default |

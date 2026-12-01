@@ -1,6 +1,6 @@
 # Part 02 — Accounts CRUD
 
-> Status: ⬜ not started · Depends on: 01
+> Status: ✅ done · Depends on: 01
 
 ## Start (kickoff)
 
@@ -35,14 +35,37 @@ Manage accounts and credit cards (personal scope; household scope lands in part 
 
 ## Tasks
 
-- [ ] Migration: `accounts`.
-- [ ] Backend: accounts store + handlers (list/create/get/update/soft-delete).
-- [ ] Backend: ownership scoping to the current user (`owner_type='user'`).
-- [ ] Frontend: accounts list; create/edit form with credit-card fields (`type`, `credit_limit`);
+- [x] Migration: `accounts`.
+- [x] Backend: accounts store + handlers (list/create/get/update/soft-delete).
+- [x] Backend: ownership scoping to the current user (`owner_type='user'`).
+- [x] Frontend: accounts list; create/edit form with credit-card fields (`type`, `credit_limit`);
       credit-card detail panel for read-only Pluggy fields; delete confirmation.
-- [ ] Tests for account handlers (scoping + validation).
+- [x] Tests for account handlers (scoping + validation).
 
 ## Acceptance criteria
 
 - Full CRUD persisted; credit cards show `credit_limit` (and `creditCard` fields when synced).
 - A user cannot access another user's accounts (`403`/`404`).
+
+## Result (verified)
+
+- **Migration** `00002_accounts.sql`: owner columns, credit-card/`creditData` columns, owner
+  exclusivity, credit-fields-only-for-credit-cards, type/currency/status checks, partial unique
+  `(source, external_account_id)` and owner indexes. `connection_id` waits for Part 05; the
+  `owner_household_id` FK waits for Part 04 (recorded in `database.md` + `decisions.md`).
+- **Backend**: `/api/v1/accounts` list (paginated `{ data, meta }`, personal scope), create (`201`),
+  get, patch (merged; leaving `credit_card` clears credit-only values) and soft delete (`204`).
+  Every query filters `owner_type='user' AND owner_user_id=<caller> AND deleted_at IS NULL`;
+  another user's id returns `404`. Bad input returns `400 VALIDATION_ERROR`; household scope/owner
+  is rejected until Part 04. Handler tests cover scoping, validation and ownership.
+- **Frontend**: app layout/nav; accounts list; create/edit form (`type`, `creditLimit`, money parsed
+  to minor units); detail page with balance/limit cards and a read-only credit-card panel; delete
+  confirmations on list and detail.
+- **Verified** with local Supabase + `go run`: migration applied, CRUD round-trip, a second user
+  sees an empty list and gets `404` on GET/PATCH of the first user's account, invalid currency gets
+  `400`, and a soft delete hides the row while keeping `deleted_at`. Browser (in-app Chromium):
+  e-mail sign-in, list, create (`1234.56` → `123456`), edit, delete confirmation and the credit
+  panel rendering provider fields (seeded directly in SQL); no console errors. `go test ./...`,
+  `golangci-lint run ./...`, `bun run lint`, `bun run format:check` and `bun run build` clean.
+- **Not exercised**: a real provider sync populates `creditData` in Part 05. Account-delete
+  cascade to transactions ships with `transactions` in Part 03.

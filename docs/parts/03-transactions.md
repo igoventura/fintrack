@@ -36,6 +36,8 @@ Manual transaction management with categories and transfers.
 ## Tasks
 
 - [ ] Migrations: `categories`, `transactions`, `transfers`.
+- [ ] Backend: extend account soft-delete to cascade the account's transactions and transfers
+      (deferred from Part 02, where the tables do not exist yet).
 - [ ] Backend: transactions store + handlers (CRUD; filters account/date/category/type/status;
       pagination).
 - [ ] Backend: categories store + handlers (CRUD, personal scope).
