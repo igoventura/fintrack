@@ -24,9 +24,11 @@ Connect a bank via Pluggy and import accounts + transactions + investments idemp
 ## Outputs (contracts)
 
 - Pluggy REST client (auth, connect token, items, accounts, transactions, investments).
-- `POST /api/v1/connections`, `GET /api/v1/connections`, `POST /api/v1/connections/:id/sync`.
+- `POST /api/v1/connections` (with destination `ownerType`/`ownerId`), `GET /api/v1/connections`,
+  `POST /api/v1/connections/:id/sync`, `DELETE /api/v1/connections/:id` (disconnect, keep data).
 - Idempotent upsert of accounts + transactions + investments (natural keys: `pluggy_account_id`,
-  `external_id`).
+  `external_id`) with `connection_id` traceability; `creditData` → credit-card fields,
+  `creditCardMetadata` → installment fields, future-dated rows → `status='scheduled'`.
 - `POST /api/v1/webhooks/pluggy` (signature-verified; can be deferred if sandbox lacks webhooks).
 
 ## Context (read these)
@@ -39,8 +41,10 @@ Connect a bank via Pluggy and import accounts + transactions + investments idemp
 
 - [ ] Obtain a Pluggy app + credentials (blocking).
 - [ ] Backend: Pluggy REST client (auth, connect token, items, accounts, transactions, investments).
-- [ ] Backend: `POST /connections` (store itemId); `POST /connections/:id/sync`.
-- [ ] Backend: idempotent upsert of accounts + transactions + investments (natural keys).
+- [ ] Backend: `POST /connections` (store itemId + destination owner); `POST /connections/:id/sync`;
+      `DELETE /connections/:id`.
+- [ ] Backend: idempotent upsert of accounts + transactions + investments (natural keys +
+      `connection_id`); map credit-card, installment and scheduled data.
 - [ ] Backend: webhook endpoint `POST /webhooks/pluggy` (signature-verified; can defer if sandbox
       lacks webhooks).
 - [ ] Frontend: "Connect bank" → Pluggy widget → accounts appear; "Sync now" button; sync status;
@@ -48,5 +52,7 @@ Connect a bank via Pluggy and import accounts + transactions + investments idemp
 
 ## Acceptance criteria
 
-- Connecting a sandbox institution imports accounts, transactions and investments.
-- Re-sync creates no duplicates (idempotent).
+- Connecting a sandbox institution imports accounts, transactions and investments; the chosen
+  owner (personal/household) is applied.
+- Credit-card accounts show `creditData`; installments show `n/total`; future rows are `scheduled`.
+- Re-sync creates no duplicates (idempotent); disconnect stops syncs and keeps data.

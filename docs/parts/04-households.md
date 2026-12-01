@@ -21,7 +21,8 @@ The "both" ownership model: personal and shared accounts, with roles and authori
 ## Outputs (contracts)
 
 - `households`, `household_members` tables.
-- Households CRUD + membership endpoints (invite/accept, roles, remove) per `assets/api.md`.
+- Households CRUD + membership endpoints (direct-add an existing user by email in v1, roles,
+  remove) per `assets/api.md`.
 - Authorization layer: resolve caller scopes; enforce read/write per role.
 - Household ownership on accounts/categories (`owner_type='household'`).
 
@@ -35,7 +36,7 @@ The "both" ownership model: personal and shared accounts, with roles and authori
 ## Tasks
 
 - [ ] Migrations: `households`, `household_members`.
-- [ ] Backend: households CRUD; membership (invite/accept, roles, remove).
+- [ ] Backend: households CRUD; membership (direct-add by email, roles, remove).
 - [ ] Backend: authorization layer — resolve caller scopes; enforce read/write per role.
 - [ ] Backend: account/category ownership toggle (`user`/`household`).
 - [ ] Frontend: household management UI; account ownership selection (personal/shared).
@@ -43,4 +44,5 @@ The "both" ownership model: personal and shared accounts, with roles and authori
 ## Acceptance criteria
 
 - Two users can share an account; non-members get `403`.
-- Role rules enforced (architecture §Authorization).
+- Role rules enforced (architecture §Authorization); household delete is blocked while shared
+  accounts exist.

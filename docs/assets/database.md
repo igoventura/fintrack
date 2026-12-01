@@ -43,6 +43,10 @@ touching persistence.
 | role | text | `owner`/`admin`/`member` |
 | created_at | timestamptz | |
 
+- v1 membership is **direct-add by email** (no invitation table/email flow). A household must
+  always have at least one `owner`.
+- Deleting a household is blocked while it still owns accounts (move or delete them first).
+
 ### accounts
 
 | column | type | notes |
@@ -54,7 +58,14 @@ touching persistence.
 | institution | text | |
 | account_number | text | masked |
 | credit_limit | bigint | credit cards only |
-| balance | bigint | optional |
+| credit_brand | text | Pluggy `creditData.brand` (read-only) |
+| credit_level | text | Pluggy `creditData.level` (read-only) |
+| available_credit_limit | bigint | Pluggy `creditData.availableCreditLimit` |
+| balance_due_date | date | Pluggy `creditData.balanceDueDate` |
+| balance_close_date | date | Pluggy `creditData.balanceCloseDate` |
+| minimum_payment | bigint | Pluggy `creditData.minimumPayment` |
+| balance | bigint | optional; credit-card debt is **negative** |
+| connection_id | uuid fk → pluggy_connections.id null | added by part 05; sync traceability |
 | owner_type | text | `user`/`household` |
 | owner_user_id | uuid fk → users.id null | when owner_type = user |
 | owner_household_id | uuid fk → households.id null | when owner_type = household |
@@ -66,7 +77,10 @@ touching persistence.
 
 Constraints:
 - Exactly one owner column set: `(owner_type='user' AND owner_user_id IS NOT NULL AND owner_household_id IS NULL) OR (owner_type='household' AND owner_household_id IS NOT NULL AND owner_user_id IS NULL)`.
-- Partial unique index `(source, pluggy_account_id)` where not null.
+- `status` CHECK: `active`/`closed`/`archived`.
+- Credit fields only for `type='credit_card'` (CHECK; nullable otherwise).
+- Partial unique index `(source, pluggy_account_id)` where `pluggy_account_id IS NOT NULL AND deleted_at IS NULL`.
+- Deleting an account is a soft delete; its transactions are soft-deleted in the same transaction.
 
 ### categories
 
@@ -79,6 +93,9 @@ Constraints:
 | owner_user_id / owner_household_id | uuid null | as accounts |
 | pluggy_category | text null | enrichment mapping |
 | deleted_at | timestamptz null | |
+
+- Exactly one owner column set (as `accounts`).
+- Deleting a category is a soft delete; transactions referencing it have `category_id` set to null.
 
 ### investments
 
@@ -100,14 +117,15 @@ Constraints:
 | balance | bigint | current value (minor units) |
 | currency | char(3) | |
 | status | text | `active`/`redeemed` |
-| source | text | `pluggy`/`manual` |
+| source | text | `pluggy` in v1 (manual reserved for later) |
 | external_id | text null | Pluggy investment id |
+| connection_id | uuid fk → pluggy_connections.id null | added by part 05; sync traceability |
 | deleted_at | timestamptz null | |
 | created_at / updated_at | timestamptz | |
 
 Constraints: exactly one owner column set (as `accounts`). Partial unique index
-`(source, external_id)` where not null. Investments are **read-only in v1** (no manual CRUD;
-rows come from Pluggy sync).
+`(source, external_id)` where `external_id IS NOT NULL AND deleted_at IS NULL`. Investments are
+**read-only in v1** (no manual CRUD; rows come from Pluggy sync).
 
 ### transactions
 
@@ -121,17 +139,28 @@ rows come from Pluggy sync).
 | description | text | |
 | category_id | uuid fk → categories.id null | |
 | type | text | `income`/`expense`/`transfer` |
-| status | text | `pending`/`posted` |
+| status | text | `pending`/`posted`/`scheduled` |
 | source | text | `manual`/`pluggy`/`system` |
 | external_id | text null | Pluggy transaction id |
+| posted_at | timestamptz null | actual posting time (scheduled/pending → posted) |
+| created_by | uuid fk → users.id null | manual creator (audit) |
+| installment_number | int null | Pluggy `creditCardMetadata.installmentNumber` |
+| installment_total | int null | Pluggy `creditCardMetadata.totalInstallments` |
+| installment_total_amount | bigint null | Pluggy `creditCardMetadata.totalAmount` (minor units) |
+| installment_group_id | text null | purchase grouping key |
+| pluggy_bill_id | text null | Pluggy `creditCardMetadata.billId` |
 | note | text | |
 | tags | text[] | |
 | deleted_at | timestamptz null | |
 | created_at / updated_at | timestamptz | |
 
 Constraints:
-- Partial unique index `(account_id, external_id)` where `source='pluggy' AND external_id IS NOT NULL`.
-- Index `(account_id, date)`.
+- Partial unique index `(account_id, external_id)` where `source='pluggy' AND external_id IS NOT NULL AND deleted_at IS NULL`.
+- Index `(account_id, date)`; partial index `(installment_group_id)` where not null.
+- `status` CHECK: `pending`/`posted`/`scheduled`; `type` CHECK: `income`/`expense`/`transfer`.
+- Installment CHECK: `installment_number > 0`, `installment_total > 0`,
+  `installment_number <= installment_total`.
+- Scheduled transactions are excluded from balances/spend/reconciliation by application rules.
 
 ### transfers
 
@@ -141,6 +170,9 @@ Constraints:
 | source_transaction_id | uuid fk → transactions.id | |
 | target_transaction_id | uuid fk → transactions.id | |
 | created_at | timestamptz | |
+
+Constraints: `source_transaction_id <> target_transaction_id`; unique on each side (one transfer
+leg per transaction). Both transactions use the same currency.
 
 ### pluggy_connections
 
@@ -152,6 +184,7 @@ Constraints:
 | institution_name | text | |
 | status | text | `connected`/`syncing`/`error`/`disconnected` |
 | last_synced_at | timestamptz null | |
+| disconnected_at | timestamptz null | set by `DELETE /connections/:id` |
 | created_at / updated_at | timestamptz | |
 
 ### reconciliation_matches
@@ -166,13 +199,19 @@ Constraints:
 | status | text | `matched`/`suggested`/`ignored` |
 | created_at / updated_at | timestamptz | |
 
-- Unique index on `synced_transaction_id` where `status='matched'`.
-- `ignored` rows keyed by `synced_transaction_id` so ignored items are never re-matched.
+- `confidence` CHECK between 0 and 1.
+- Unique index on `synced_transaction_id` where `status IN ('matched','ignored')`.
+- Unique index on `manual_transaction_id` where `status='matched'` (a manual row matches once).
+- `ignored` rows are keyed by `synced_transaction_id` so ignored items are never re-matched until
+  the user un-ignores them. `manual_transaction_id` may be null for an unmatched synced row.
 
 ## Migrations
 
 One `goose` migration per logical change, applied in order; forward-only in normal operation.
 Seed default categories via a separate idempotent step.
+
+Part 05 adds `connection_id` to `accounts` and `investments` via `ALTER TABLE` (the
+`pluggy_connections` table does not exist yet when parts 02–03 create those tables).
 
 ## RLS
 
@@ -182,3 +221,7 @@ Not used — the backend is the sole DB client; authorization is in the applicat
 
 `bigint` minor units only (never `numeric`/`float` for money). Initially support 2-decimal
 currencies only; the minor-unit exponent is implied by ISO 4217.
+
+- Signed amounts: negative = outflow. Credit-card balances store debt as negative.
+- Scheduled (`status='scheduled'`) rows never contribute to balances or spend totals.
+- Pluggy decimals are converted at the sync boundary with `round(amount × 100)`.

@@ -30,6 +30,11 @@ const val = (id) => {
 
 const badge = (text, cls) => `<span class="badge badge-${cls || 'default'}">${esc(text)}</span>`;
 
+const installmentBadge = (t) =>
+  t.installment ? `<span class="badge badge-installment">${t.installment.number}/${t.installment.total}</span>` : '';
+
+const statusBadge = (t) => badge(t.status, t.status);
+
 const moneySpan = (cents, currency) => {
   const cls = cents < 0 ? 'neg' : 'pos';
   return `<span class="${cls}">${esc(money(cents, currency))}</span>`;
@@ -69,7 +74,7 @@ function parseAmount(str) {
 
 const ACCOUNT_TYPES = ['checking', 'savings', 'credit_card', 'cash', 'investment', 'other'];
 const TX_TYPES = ['income', 'expense', 'transfer'];
-const TX_STATUSES = ['posted', 'pending'];
+const TX_STATUSES = ['posted', 'pending', 'scheduled'];
 const ROLES = ['owner', 'admin', 'member'];
 
 /* ---- context (personal vs household tenant) --------------------------- */
@@ -135,6 +140,7 @@ const routes = [
   { pattern: '#/transactions', fn: renderTransactions },
   { pattern: '#/transactions/new', fn: () => renderTransactionForm() },
   { pattern: '#/transactions/:id/edit', fn: (p) => renderTransactionForm(p.id) },
+  { pattern: '#/transfers/new', fn: () => renderTransferForm() },
   { pattern: '#/investments', fn: renderInvestments },
   { pattern: '#/categories', fn: renderCategories },
   { pattern: '#/households', fn: renderHouseholds },
@@ -250,7 +256,7 @@ function renderLogin() {
 async function renderDashboard() {
   const scope = scopeParam();
   const [{ data: accounts }, { data: txs }, { data: cats }] = await Promise.all([
-    store.listAccounts(scope), store.listTransactions({ scope, limit: 100 }), store.listCategories(scope),
+    store.listAccounts(scope), store.listTransactions({ scope, limit: 100, includeScheduled: true }), store.listCategories(scope),
   ]);
   const catMap = Object.fromEntries(cats.map((c) => [c.id, c]));
   const acctMap = Object.fromEntries(accounts.map((a) => [a.id, a]));
@@ -260,7 +266,10 @@ async function renderDashboard() {
     totals[a.currency] = (totals[a.currency] || 0) + (a.balance || 0);
   }
 
-  const recent = txs.slice(0, 6);
+  const recent = txs.filter((t) => t.status !== 'scheduled').slice(0, 6);
+  const upcoming = txs
+    .filter((t) => t.status === 'scheduled')
+    .sort((a, b) => a.date.localeCompare(b.date));
 
   app.innerHTML = `
     <div class="page">
@@ -280,9 +289,31 @@ async function renderDashboard() {
 
       <div class="page-actions">
         <a class="btn btn-primary" href="#/transactions/new">New transaction</a>
+        <a class="btn" href="#/transfers/new">New transfer</a>
         <a class="btn" href="#/accounts/new">Add account</a>
         <a class="btn" href="#/connect">Connect bank</a>
       </div>
+
+      <section class="section">
+        <h2 class="section-title">Upcoming (${upcoming.length})</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Description</th><th>Account</th><th class="num">Amount</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              ${upcoming.map((t) => `
+                <tr>
+                  <td>${esc(t.date)}</td>
+                  <td>${esc(t.description || '—')} ${installmentBadge(t)}</td>
+                  <td>${esc((acctMap[t.accountId] || {}).name || t.accountId)}</td>
+                  <td class="num">${moneySpan(t.amount, t.currency)}</td>
+                  <td>${statusBadge(t)}</td>
+                </tr>`).join('') || '<tr><td colspan="5" class="empty">Nothing scheduled.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section class="section">
         <h2 class="section-title">Recent transactions</h2>
@@ -295,7 +326,7 @@ async function renderDashboard() {
               ${recent.map((t) => `
                 <tr>
                   <td>${esc(t.date)}</td>
-                  <td>${esc(t.description || '—')}</td>
+                  <td>${esc(t.description || '—')} ${installmentBadge(t)}</td>
                   <td>${esc((acctMap[t.accountId] || {}).name || t.accountId)}</td>
                   <td>${t.categoryId ? esc((catMap[t.categoryId] || {}).name || '—') : '—'}</td>
                   <td class="num">${moneySpan(t.amount, t.currency)}</td>
@@ -354,7 +385,7 @@ async function renderAccountDetail(id) {
   }
   const scope = scopeParam();
   const [{ data: txs }, { data: cats }] = await Promise.all([
-    store.listTransactions({ scope, accountId: id, limit: 200 }),
+    store.listTransactions({ scope, accountId: id, limit: 200, includeScheduled: true }),
     store.listCategories(scope),
   ]);
   const catMap = Object.fromEntries(cats.map((c) => [c.id, c]));
@@ -369,28 +400,50 @@ async function renderAccountDetail(id) {
         </p>
       </header>
       <div class="cards">
-        <div class="card stat"><div class="label">Balance</div><div class="value">${moneySpan(a.balance || 0, a.currency)}</div></div>
-        ${a.type === 'credit_card' ? `<div class="card stat"><div class="label">Credit limit</div><div class="value">${esc(money(a.creditLimit || 0, a.currency))}</div></div>` : ''}
+        <div class="card stat"><div class="label">${a.type === 'credit_card' ? 'Balance (debt)' : 'Balance'}</div><div class="value">${moneySpan(a.balance || 0, a.currency)}</div></div>
+        ${a.type === 'credit_card' && a.creditCard ? `<div class="card stat"><div class="label">Available limit</div><div class="value">${esc(money(a.creditCard.availableLimit || 0, a.currency))}</div><div class="sub">of ${esc(money(a.creditCard.limit || 0, a.currency))}</div></div>` : ''}
+        ${a.type === 'credit_card' && !a.creditCard && a.creditLimit != null ? `<div class="card stat"><div class="label">Credit limit</div><div class="value">${esc(money(a.creditLimit || 0, a.currency))}</div></div>` : ''}
         <div class="card stat"><div class="label">Status</div><div class="value">${badge(a.status, a.status)}</div></div>
       </div>
       <div class="page-actions">
         <a class="btn" href="#/accounts/${a.id}/edit">Edit</a>
         <a class="btn" href="#/transactions/new">Add transaction</a>
       </div>
+
+      ${a.type === 'credit_card' && a.creditCard ? `
+      <section class="section">
+        <h2 class="section-title">Credit card</h2>
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              <tr><th>Brand</th><td>${esc(a.creditCard.brand || '—')}</td></tr>
+              <tr><th>Level</th><td>${esc(a.creditCard.level || '—')}</td></tr>
+              <tr><th>Limit</th><td>${esc(money(a.creditCard.limit || 0, a.currency))}</td></tr>
+              <tr><th>Available limit</th><td>${esc(money(a.creditCard.availableLimit || 0, a.currency))}</td></tr>
+              <tr><th>Closing date</th><td>${esc(a.creditCard.closeDate || '—')}</td></tr>
+              <tr><th>Due date</th><td>${esc(a.creditCard.dueDate || '—')}</td></tr>
+              <tr><th>Minimum payment</th><td>${esc(money(a.creditCard.minimumPayment || 0, a.currency))}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin-top:8px">Read-only — synced from Pluggy credit data.</p>
+      </section>` : ''}
+
       <section class="section">
         <h2 class="section-title">Transactions</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th class="num">Amount</th></tr></thead>
+            <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th class="num">Amount</th><th>Status</th></tr></thead>
             <tbody>
               ${txs.map((t) => `
                 <tr>
                   <td>${esc(t.date)}</td>
-                  <td>${esc(t.description || '—')}</td>
+                  <td>${esc(t.description || '—')} ${installmentBadge(t)}</td>
                   <td>${t.categoryId ? esc((catMap[t.categoryId] || {}).name || '—') : '—'}</td>
                   <td>${badge(t.type, t.type)}</td>
                   <td class="num">${moneySpan(t.amount, t.currency)}</td>
-                </tr>`).join('') || '<tr><td colspan="5" class="empty">No transactions on this account.</td></tr>'}
+                  <td>${statusBadge(t)}</td>
+                </tr>`).join('') || '<tr><td colspan="6" class="empty">No transactions on this account.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -487,7 +540,19 @@ async function renderTransactions() {
       </header>
       <div class="page-actions">
         <a class="btn btn-primary" href="#/transactions/new">New transaction</a>
+        <a class="btn" href="#/transfers/new">New transfer</a>
       </div>
+
+      <section class="section">
+        <h2 class="section-title">Upcoming</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Description</th><th>Account</th><th class="num">Amount</th><th>Status</th></tr></thead>
+            <tbody id="upcoming-tbody"></tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin-top:8px">Scheduled rows are excluded from balances, spend and reconciliation until posted.</p>
+      </section>
 
       <div class="filters">
         <div class="field"><label>Account</label>
@@ -553,30 +618,58 @@ async function refreshTxs() {
     limit: TX_PAGE_SIZE,
     offset: txPage * TX_PAGE_SIZE,
   };
-  const [{ data, meta }, { data: accounts }, { data: cats }] = await Promise.all([
+  const [{ data, meta }, { data: accounts }, { data: cats }, { data: scheduled }, { data: transfers }] = await Promise.all([
     store.listTransactions(q), store.listAccounts(scope), store.listCategories(scope),
+    store.listTransactions({ scope, status: 'scheduled', limit: 100 }), store.listTransfers(),
   ]);
   const acctMap = Object.fromEntries(accounts.map((a) => [a.id, a]));
   const catMap = Object.fromEntries(cats.map((c) => [c.id, c]));
+  const transferByTx = {};
+  for (const tr of transfers) {
+    transferByTx[tr.fromTransactionId] = tr;
+    transferByTx[tr.toTransactionId] = tr;
+  }
   const tbody = document.getElementById('txs-tbody');
   if (!tbody) return;
 
+  const upcomingBody = document.getElementById('upcoming-tbody');
+  if (upcomingBody) {
+    upcomingBody.innerHTML = scheduled.length === 0
+      ? '<tr><td colspan="5" class="empty">Nothing scheduled.</td></tr>'
+      : scheduled
+        .slice()
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((t) => `
+          <tr>
+            <td>${esc(t.date)}</td>
+            <td>${esc(t.description || '—')} ${installmentBadge(t)}</td>
+            <td>${esc((acctMap[t.accountId] || {}).name || t.accountId)}</td>
+            <td class="num">${moneySpan(t.amount, t.currency)}</td>
+            <td>${statusBadge(t)}</td>
+          </tr>`).join('');
+  }
+
   tbody.innerHTML = data.length === 0
     ? '<tr><td colspan="8" class="empty">No transactions found.</td></tr>'
-    : data.map((t) => `
+    : data.map((t) => {
+      const transfer = transferByTx[t.id];
+      return `
       <tr>
         <td>${esc(t.date)}</td>
-        <td>${esc(t.description || '—')}</td>
+        <td>${esc(t.description || '—')} ${installmentBadge(t)}</td>
         <td>${esc((acctMap[t.accountId] || {}).name || t.accountId)}</td>
         <td>${t.categoryId ? esc((catMap[t.categoryId] || {}).name || '—') : '—'}</td>
         <td>${badge(t.type, t.type)}</td>
         <td class="num">${moneySpan(t.amount, t.currency)}</td>
-        <td>${badge(t.status, t.status)}</td>
+        <td>${statusBadge(t)}</td>
         <td class="actions">
-          <button class="btn btn-sm btn-ghost" data-action="tx-edit" data-id="${t.id}">Edit</button>
-          <button class="btn btn-sm btn-ghost danger" data-action="tx-delete" data-id="${t.id}">Delete</button>
+          ${transfer
+            ? `<button class="btn btn-sm btn-ghost danger" data-action="transfer-delete" data-id="${transfer.id}">Delete transfer</button>`
+            : `<button class="btn btn-sm btn-ghost" data-action="tx-edit" data-id="${t.id}">Edit</button>
+               <button class="btn btn-sm btn-ghost danger" data-action="tx-delete" data-id="${t.id}">Delete</button>`}
         </td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
 
   const totalPages = Math.max(1, Math.ceil(meta.total / TX_PAGE_SIZE));
   document.getElementById('tx-prev').disabled = txPage <= 0;
@@ -606,8 +699,9 @@ async function renderTransactionForm(id) {
           </div>
           <div class="field"><label>Type</label>
             <select name="type" id="tx-type">
-              ${TX_TYPES.map((x) => `<option value="${x}" ${t?.type === x ? 'selected' : ''}>${x}</option>`).join('')}
+              ${TX_TYPES.filter((x) => x !== 'transfer').map((x) => `<option value="${x}" ${t?.type === x ? 'selected' : ''}>${x}</option>`).join('')}
             </select>
+            <span class="hint">Moving money between accounts? Use <a href="#/transfers/new">New transfer</a> so both legs stay linked.</span>
           </div>
         </div>
         <div class="form-row">
@@ -668,6 +762,80 @@ async function renderTransactionForm(id) {
     };
     const op = editing ? store.updateTransaction(id, input) : store.createTransaction(input);
     op.then(() => { location.hash = '#/transactions'; });
+  });
+}
+
+/* ---- transfers -------------------------------------------------------- */
+
+async function renderTransferForm() {
+  const scope = scopeParam();
+  const { data: accounts } = await store.listAccounts(scope);
+  const currencies = [...new Set(accounts.map((a) => a.currency))];
+  const from = accounts[0] || null;
+  const to = from ? accounts.find((a) => a.id !== from.id && a.currency === from.currency) : null;
+
+  app.innerHTML = `
+    <div class="page">
+      <header class="page-header">
+        <h1>New transfer</h1>
+        <p class="muted">Creates two linked transfer rows atomically. Both accounts must share a currency.</p>
+      </header>
+      <form id="transfer-form" class="form card">
+        <div class="form-row">
+          <div class="field"><label>From account</label>
+            <select name="fromAccountId" id="tr-from" required>
+              ${accounts.map((a) => `<option value="${a.id}" ${from && a.id === from.id ? 'selected' : ''}>${esc(a.name)} (${esc(a.currency)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="field"><label>To account</label>
+            <select name="toAccountId" id="tr-to" required></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label>Amount</label>
+            <input name="amount" inputmode="decimal" required placeholder="0.00">
+            <span class="hint" id="tr-hint"></span>
+          </div>
+          <div class="field"><label>Date</label><input type="date" name="date" required value="${today()}"></div>
+        </div>
+        <div class="field"><label>Description</label><input name="description" placeholder="Transfer"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-action="back">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create transfer</button>
+        </div>
+      </form>
+    </div>`;
+
+  const fromSel = document.getElementById('tr-from');
+  const toSel = document.getElementById('tr-to');
+  const hint = document.getElementById('tr-hint');
+
+  const fillTargets = () => {
+    const src = accounts.find((a) => a.id === fromSel.value);
+    const options = src ? accounts.filter((a) => a.id !== src.id && a.currency === src.currency) : [];
+    toSel.innerHTML = options.map((a) => `<option value="${a.id}">${esc(a.name)} (${esc(a.currency)})</option>`).join('')
+      || '<option value="">No same-currency account</option>';
+    hint.textContent = src
+      ? `Transfers require matching currencies (${currencies.join(', ')}).`
+      : '';
+  };
+  fillTargets();
+  fromSel.addEventListener('change', fillTargets);
+
+  document.getElementById('transfer-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const amount = Math.abs(parseAmount(f.get('amount')));
+    store.createTransfer({
+      fromAccountId: f.get('fromAccountId'),
+      toAccountId: f.get('toAccountId'),
+      amount,
+      date: f.get('date'),
+      description: f.get('description') || 'Transfer',
+    }).then((tr) => {
+      if (!tr) { alert('Pick two different accounts with the same currency.'); return; }
+      location.hash = '#/transactions';
+    });
   });
 }
 
@@ -826,7 +994,8 @@ async function renderHouseholds() {
           <form class="card inline-form" style="margin-top:10px" data-invite="${h.id}">
             <input name="email" type="email" placeholder="member@example.com" required style="max-width:240px">
             <select name="role">${ROLES.map((r) => `<option value="${r}" ${r === 'member' ? 'selected' : ''}>${r}</option>`).join('')}</select>
-            <button class="btn" type="submit">Invite</button>
+            <button class="btn" type="submit">Add member</button>
+            <span class="hint">Adds a member directly by email.</span>
           </form>
         </section>`).join('') || '<p class="empty">No households yet — create one above.</p>'}
     </div>`;
@@ -858,7 +1027,7 @@ async function renderConnect() {
     <div class="page">
       <header class="page-header">
         <h1>Connect</h1>
-        <p class="muted">Link bank & credit-card accounts via Pluggy (read-only). Connected accounts land in your <strong>Personal</strong> space.</p>
+        <p class="muted">Link bank & credit-card accounts via Pluggy (read-only). New connections land in the space you are currently viewing.</p>
       </header>
 
       <div class="cards">
@@ -876,39 +1045,59 @@ async function renderConnect() {
         <h2 class="section-title">Connected institutions</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Institution</th><th>Status</th><th>Last synced</th><th></th></tr></thead>
+            <thead><tr><th>Institution</th><th>Owner</th><th>Status</th><th>Last synced</th><th></th></tr></thead>
             <tbody id="conn-tbody"></tbody>
           </table>
         </div>
       </section>
     </div>`;
 
+  const ownerLabel = (c) => {
+    if (c.ownerType === 'household') {
+      const h = cachedHouseholds.find((x) => x.id === c.ownerHouseholdId);
+      return h ? h.name : 'Household';
+    }
+    return 'Personal';
+  };
+
   const tbody = document.getElementById('conn-tbody');
   tbody.innerHTML = conns.length === 0
-    ? '<tr><td colspan="4" class="empty">No connections yet.</td></tr>'
-    : conns.map((c) => `
+    ? '<tr><td colspan="5" class="empty">No connections yet.</td></tr>'
+    : conns.map((c) => {
+      const disconnected = c.status === 'disconnected';
+      return `
       <tr>
         <td>${esc(c.institutionName)}</td>
+        <td>${badge(ownerLabel(c), c.ownerType)}</td>
         <td>${badge(c.status, c.status)}</td>
         <td>${esc(c.lastSyncedAt ? new Date(c.lastSyncedAt).toLocaleString() : '—')}</td>
-        <td class="actions"><button class="btn btn-sm" data-action="conn-sync" data-id="${c.id}">Sync now</button></td>
-      </tr>`).join('');
+        <td class="actions">
+          ${disconnected
+            ? `<span class="hint">Disconnected ${esc(c.disconnectedAt ? new Date(c.disconnectedAt).toLocaleDateString() : '')}</span>`
+            : `<button class="btn btn-sm" data-action="conn-sync" data-id="${c.id}">Sync now</button>
+               <button class="btn btn-sm btn-ghost danger" data-action="conn-disconnect" data-id="${c.id}">Disconnect</button>`}
+        </td>
+      </tr>`;
+    }).join('');
 }
 
 /* ---- reconcile -------------------------------------------------------- */
 
 async function renderReconcile() {
   const scope = scopeParam();
-  const [{ data: suggestions }, { data: unmatched }, { data: matched }, { data: scopedAccounts }] = await Promise.all([
-    store.listSuggestions(), store.listUnmatched(), store.listMatched(), store.listAccounts(scope),
+  const [{ data: suggestions }, { data: unmatched }, { data: matched }, { data: ignored }, { data: scopedAccounts }] = await Promise.all([
+    store.listSuggestions(), store.listUnmatched(), store.listMatched(), store.listIgnored(), store.listAccounts(scope),
   ]);
   const scopedIds = new Set(scopedAccounts.map((a) => a.id));
   const sSug = suggestions.filter((m) => m.synced && scopedIds.has(m.synced.accountId));
   const sUnm = unmatched.filter((t) => scopedIds.has(t.accountId));
   const sMat = matched.filter((m) => m.synced && scopedIds.has(m.synced.accountId));
+  const sIgn = ignored.filter((m) => m.synced && scopedIds.has(m.synced.accountId));
 
   const { data: allTxs } = await store.listTransactions({ scope, limit: 1000 });
-  const manualTxs = allTxs.filter((t) => t.source === 'manual');
+  const manualTxs = allTxs.filter(
+    (t) => t.source === 'manual' && t.type !== 'transfer' && t.status !== 'scheduled'
+  );
 
   app.innerHTML = `
     <div class="page">
@@ -965,9 +1154,25 @@ async function renderReconcile() {
                   <div class="title">${esc(m.manual && m.manual.description || 'Manual')} ↔ ${esc(m.synced && m.synced.description || 'Synced')}</div>
                   <div class="sub">${moneySpan(m.synced.amount, m.synced.currency)} · ${esc(m.method)}</div>
                 </div>
-                ${badge('matched', 'posted')}
+                ${badge('matched', 'matched')}
               </div>`).join('')
             : '<p class="empty">No confirmed matches yet.</p>'}
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">Ignored (${sIgn.length})</h2>
+        <div class="table-wrap">
+          ${sIgn.length
+            ? sIgn.map((m) => `
+              <div class="match-row">
+                <div class="grow">
+                  <div class="title">${esc(m.synced.description || '—')} ${moneySpan(m.synced.amount, m.synced.currency)}</div>
+                  <div class="sub">${esc(m.synced.date)} · ignored — excluded from reconciliation</div>
+                </div>
+                <button class="btn btn-sm btn-ghost" data-action="rec-unignore" data-id="${m.syncedTransactionId}">Unignore</button>
+              </div>`).join('')
+            : '<p class="empty">No ignored transactions.</p>'}
         </div>
       </section>
     </div>`;
@@ -1003,7 +1208,7 @@ document.addEventListener('click', (e) => {
       location.hash = `#/accounts/${id}/edit`;
       break;
     case 'account-delete':
-      if (confirm('Delete this account and its transactions?')) {
+      if (confirm('Delete this account, its transactions and any linked transfers?')) {
         store.deleteAccount(id).then(() => {
           if (location.hash !== '#/accounts') location.hash = '#/accounts';
           else renderAccounts();
@@ -1015,6 +1220,11 @@ document.addEventListener('click', (e) => {
       break;
     case 'tx-delete':
       if (confirm('Delete this transaction?')) store.deleteTransaction(id).then(() => refreshTxs());
+      break;
+    case 'transfer-delete':
+      if (confirm('Delete this transfer? Both linked legs are removed.')) {
+        store.deleteTransfer(id).then(() => refreshTxs());
+      }
       break;
     case 'category-edit': {
       const name = prompt('Category name', el.dataset.name || '');
@@ -1030,16 +1240,28 @@ document.addEventListener('click', (e) => {
       if (confirm('Remove this member?')) store.removeMember(el.dataset.household, id).then(() => renderHouseholds());
       break;
     case 'conn-connect':
-      store.createConnection({ institution: el.dataset.institution }).then(() => renderConnect());
+      store.createConnection({
+        institution: el.dataset.institution,
+        ownerType: activeContext.ownerType,
+        ownerId: activeContext.ownerId,
+      }).then(() => renderConnect());
       break;
     case 'conn-sync':
       store.syncConnection(id).then(() => renderConnect());
+      break;
+    case 'conn-disconnect':
+      if (confirm('Disconnect this institution? Synced accounts and history stay, but syncing stops.')) {
+        store.disconnectConnection(id).then(() => renderConnect());
+      }
       break;
     case 'rec-confirm':
       store.confirmMatch(id).then(() => renderReconcile());
       break;
     case 'rec-ignore':
       store.ignoreSynced(id).then(() => renderReconcile());
+      break;
+    case 'rec-unignore':
+      store.unignoreSynced(id).then(() => renderReconcile());
       break;
     case 'rec-match': {
       const sel = document.getElementById(`match-${id}`);

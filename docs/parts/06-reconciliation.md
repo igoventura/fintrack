@@ -23,8 +23,9 @@ Match imported transactions against manual entries and dedupe.
 - `reconciliation_matches` table.
 - Matching engine implementing `assets/reconciliation.md`.
 - `GET /reconcile/unmatched`, `GET /reconcile/suggestions`, `POST /reconcile/match`,
-  `POST /reconcile/ignore` per `assets/api.md`.
-- Matching runs automatically after each sync.
+  `POST /reconcile/ignore`, `POST /reconcile/unignore` per `assets/api.md`.
+- Matching runs automatically after each sync; scheduled transactions and transfers (except exact
+  external id) are excluded.
 
 ## Context (read these)
 
@@ -37,7 +38,7 @@ Match imported transactions against manual entries and dedupe.
 - [ ] Migration: `reconciliation_matches`.
 - [ ] Backend: matching engine (external_id → amount+date → description suggestion).
 - [ ] Backend: `GET /reconcile/unmatched`, `GET /reconcile/suggestions`, `POST /reconcile/match`,
-      `POST /reconcile/ignore`.
+      `POST /reconcile/ignore`, `POST /reconcile/unignore`.
 - [ ] Backend: run matching automatically after each sync.
 - [ ] Frontend: reconciliation view (unmatched list, suggested matches, confirm/ignore).
 - [ ] Unit tests for the matching engine.
@@ -45,4 +46,5 @@ Match imported transactions against manual entries and dedupe.
 ## Acceptance criteria
 
 - A manual transaction matches an imported one and does not double-count.
-- Unmatched items can be confirmed/ignored; ignored items are never re-suggested.
+- Unmatched items can be confirmed/ignored; ignored items are never re-suggested until un-ignored.
+- Auto-match happens only when exactly one candidate exists.

@@ -18,8 +18,13 @@ Attempt in order; first hit wins.
 3. **Amount + description** — same amount, description similarity (normalize + edit distance)
    above threshold. Produces a **suggestion** (status `suggested`, method `description`) requiring
    user confirmation.
-4. **Unmatched** — becomes a new transaction with `source = pluggy`, plus a suggestion entry the
-   user may resolve.
+4. **Unmatched** — the synced transaction stays as a normal `source = pluggy` transaction and is
+   listed by `GET /reconcile/unmatched`; no `reconciliation_matches` row is created until the user
+   matches or ignores it.
+
+**Scope:** only `source='pluggy'` transactions with `status='posted'` participate. `scheduled`
+rows are skipped until they post. `type='transfer'` transactions are excluded except for the exact
+external-id rule (rule 1).
 
 ## Statuses
 
@@ -32,7 +37,13 @@ Attempt in order; first hit wins.
 ## Rules
 
 - Confirmed matches dedupe (no double count).
-- `ignored` is keyed by `synced_transaction_id`; ignored items are never re-suggested.
+- A `suggested` row always points at a manual transaction (`manual_transaction_id`); the only
+  status without one is `ignored` on an unmatched synced row.
+- Auto-match (no user step) only when **exactly one** candidate exists; otherwise emit suggestions.
+- `ignored` is keyed by `synced_transaction_id`; ignored items are never re-suggested until the
+  user un-ignores them.
+- At most one match row per synced transaction (`status IN ('matched','ignored')` unique) and one
+  `matched` row per manual transaction.
 - Matching runs automatically after each sync, and can be re-run on demand.
 
 ## Endpoints
@@ -41,6 +52,8 @@ Attempt in order; first hit wins.
 - `GET /api/v1/reconcile/suggestions` — `suggested` matches awaiting confirmation.
 - `POST /api/v1/reconcile/match` — confirm a suggested match (or force a manual link).
 - `POST /api/v1/reconcile/ignore` — mark a synced transaction ignored.
+- `POST /api/v1/reconcile/unignore` — reverse an ignore (the synced transaction becomes matchable
+  again).
 
 ## Testing
 

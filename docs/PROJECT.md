@@ -23,6 +23,17 @@ household, in **multiple currencies** (no FX conversion in v1).
 | Package manager | bun |
 | Toolchain | mise (`mise.toml`) |
 
+## Quickstart
+
+```bash
+mise install                 # Go + bun (versions pinned in mise.toml)
+cp .env.example .env         # fill in Supabase/Pluggy values as parts need them
+docker compose up --build    # postgres + backend + frontend
+```
+
+- Frontend: <http://localhost:5173> (Vite proxies `/api` to the backend).
+- Backend: <http://localhost:8080/health> (also exposed at `/api/health`).
+
 ## How to work on this project
 
 Design comes first, then implementation part by part. Each session loads **one part doc** plus
@@ -83,11 +94,19 @@ rules, stack choice), update the relevant asset **and** add a note to
 
 ## Open items
 
-See [`assets/decisions.md`](assets/decisions.md). Quick list:
+See [`assets/decisions.md`](assets/decisions.md) for the full list and rationale. Summary:
 
-1. Pluggy sandbox credentials not yet obtained (blocks part 05).
-2. Confirm FX stance: no conversion in v1; Pluggy is the rate source if added later.
-3. Supabase hosted vs. local (`supabase start`) for early dev.
+1. **Pluggy app** — create one to get `CLIENT_ID`/`CLIENT_SECRET` (blocks part 05; sandbox
+   connectors are automatic).
+2. **FX stance** — v1 does no conversion and stores no rates; Pluggy is the rate source if added.
+3. **Supabase** — hosted project vs. local (`supabase start`) for early dev; verify JWTs via JWKS.
+4. **Category enrichment** — map Pluggy categories via `categories.pluggy_category`; deferred.
+5. **Ignore rules** — exact transaction id only in v1; patterns deferred.
+6. **UUID v4 vs. v7** — v4 in v1; revisit if index locality matters.
+
+Decided in the feature review: credit-card `creditData` on accounts, installment metadata on
+transactions, `status='scheduled'` for upcoming rows, explicit `/transfers` endpoints, direct-add
+household members by email, and connection traceability (`connection_id` + disconnect).
 
 ## Document structure
 

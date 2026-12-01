@@ -7,9 +7,14 @@ signatures (`prep/mockup.md`), the React types, and the Go handlers all referenc
 
 - Base path `/api/v1`; JSON in/out.
 - Auth: `Authorization: Bearer <token>` (required except health/readiness).
+- Health: `GET /health` (infra) and `GET /api/health` (same handler, for the Vite `/api` proxy).
 - IDs: UUID strings.
-- Money: **integer minor units** (cents), always with a `currency` (ISO 4217). Negative = outflow.
+- Money: **integer minor units** (cents), always with a `currency` (ISO 4217). Negative = outflow;
+  credit-card debt is negative.
 - Dates: `YYYY-MM-DD`; timestamps: RFC 3339.
+- Tenant scope: list endpoints accept optional `ownerType` (`user`/`household`) + `ownerId` query
+  params; when omitted, default to the caller's personal scope. Accounts/transactions/categories/
+  investments are filtered server-side.
 - Pagination on list endpoints:
 
 ```json
@@ -29,12 +34,14 @@ signatures (`prep/mockup.md`), the React types, and the Go handlers all referenc
 
 ```
 GET    /health
+GET    /api/health
 
 GET    /api/v1/me
 
 POST   /api/v1/connections
 GET    /api/v1/connections
 POST   /api/v1/connections/:id/sync
+DELETE /api/v1/connections/:id
 POST   /api/v1/webhooks/pluggy
 
 GET    /api/v1/accounts
@@ -48,6 +55,9 @@ POST   /api/v1/transactions
 GET    /api/v1/transactions/:id
 PATCH  /api/v1/transactions/:id
 DELETE /api/v1/transactions/:id
+
+POST   /api/v1/transfers
+DELETE /api/v1/transfers/:id
 
 GET    /api/v1/investments
 
@@ -65,6 +75,7 @@ GET    /api/v1/reconcile/unmatched
 GET    /api/v1/reconcile/suggestions
 POST   /api/v1/reconcile/match
 POST   /api/v1/reconcile/ignore
+POST   /api/v1/reconcile/unignore
 ```
 
 ## Resource shapes
@@ -86,20 +97,39 @@ POST   /api/v1/reconcile/ignore
   "institution": "Nubank",
   "accountNumber": "•••• 1234",
   "creditLimit": null,
+  "creditCard": null,
   "balance": 125000,
   "ownerType": "user",
   "ownerUserId": "u1",
   "ownerHouseholdId": null,
   "source": "manual",
   "pluggyAccountId": null,
+  "connectionId": null,
   "status": "active"
 }
 ```
 
 - `type`: `checking` | `savings` | `credit_card` | `cash` | `investment` | `other`.
+- `status`: `active` | `closed` | `archived`.
 - `ownerType`: `user` | `household`; exactly one of `ownerUserId`/`ownerHouseholdId` is set.
+- `creditCard` is present for credit cards, otherwise null. It is **read-only** (from Pluggy
+  `creditData`); manual cards may set `creditLimit` only:
+
+```json
+{
+  "brand": "VISA",
+  "level": "PLATINUM",
+  "limit": 500000,
+  "availableLimit": 420000,
+  "dueDate": "2026-12-10",
+  "closeDate": "2026-12-03",
+  "minimumPayment": 15000
+}
+```
+
 - `AccountInput` (create/patch): `name`, `type`, `currency`, `institution?`, `accountNumber?`,
-  `creditLimit?`, `balance?`, `ownerType`, `ownerUserId?`/`ownerHouseholdId?`.
+  `creditLimit?`, `balance?`, `ownerType`, `ownerUserId?`/`ownerHouseholdId?`. `creditCard` is
+  ignored on input.
 
 ### Category
 
@@ -107,6 +137,10 @@ POST   /api/v1/reconcile/ignore
 { "id": "uuid", "name": "Groceries", "parentId": null,
   "ownerType": "household", "ownerUserId": null, "ownerHouseholdId": "h1" }
 ```
+
+- `CategoryInput` (create/patch): `name`, `parentId?`, `ownerType`,
+  `ownerUserId?`/`ownerHouseholdId?`.
+- Deleting a category soft-deletes it and sets `categoryId` to null on its transactions.
 
 ### Transaction
 
@@ -123,18 +157,50 @@ POST   /api/v1/reconcile/ignore
   "status": "posted",
   "source": "pluggy",
   "externalId": "px1",
+  "postedAt": "2026-11-27T12:00:00Z",
+  "createdBy": null,
+  "installment": null,
   "note": null,
   "tags": []
 }
 ```
 
 - `type`: `income` | `expense` | `transfer`.
-- `status`: `pending` | `posted`.
+- `status`: `pending` | `posted` | `scheduled`. Scheduled rows use `date` as the scheduled date and
+  are excluded from balances/spend/reconciliation until posted.
 - `source`: `manual` | `pluggy` | `system`.
-- `TxInput` (create/patch): `accountId`, `amount`, `currency`, `date`, `description?`,
-  `categoryId?`, `type`, `status?`, `note?`, `tags?`.
-- `TxQuery` (list filter): `accountId?`, `from?`, `to?`, `categoryId?`, `type?`, `status?`,
-  `limit?`, `offset?`.
+- `installment` (credit cards only, otherwise null):
+
+```json
+{ "number": 3, "total": 12, "totalAmount": 120000,
+  "groupId": "purchase-key", "billId": "bill-1" }
+```
+
+- `TxInput` (create/patch): `accountId`, `amount`, `date`, `description?`, `categoryId?`, `type`,
+  `status?`, `note?`, `tags?`. `currency` is derived from the account (a mismatched value is
+  rejected); `installment` is read-only.
+- `TxQuery` (list filter): `ownerType?`, `ownerId?`, `accountId?`, `from?`, `to?`, `categoryId?`,
+  `type?`, `status?`, `search?`, `limit?`, `offset?`.
+
+### Transfer
+
+```json
+{
+  "id": "uuid",
+  "fromTransactionId": "uuid",
+  "toTransactionId": "uuid",
+  "amount": 10000,
+  "currency": "BRL",
+  "date": "2026-11-30",
+  "description": "Move to savings"
+}
+```
+
+- `TransferInput` (create): `fromAccountId`, `toAccountId`, `amount` (positive), `currency`, `date`,
+  `description?`.
+- Both accounts must be accessible to the caller and share the same currency. Creation writes two
+  `type=transfer` transactions (negative on the source, positive on the target) atomically; delete
+  removes both sides.
 
 ### Investment
 
@@ -183,11 +249,14 @@ POST   /api/v1/reconcile/ignore
   "pluggyItemId": "item1",
   "institutionName": "Nubank",
   "status": "connected",
-  "lastSyncedAt": "2026-11-29T10:00:00Z"
+  "lastSyncedAt": "2026-11-29T10:00:00Z",
+  "disconnectedAt": null
 }
 ```
 
 - `status`: `connected` | `syncing` | `error` | `disconnected`.
+- `DELETE /api/v1/connections/:id` sets `status=disconnected` and stops future syncs; imported data
+  is kept.
 
 ### ReconciliationMatch
 
@@ -204,3 +273,6 @@ POST   /api/v1/reconcile/ignore
 
 - `method`: `external_id` | `amount_date` | `description` | `manual`.
 - `status`: `matched` | `suggested` | `ignored`.
+- A `suggested` row always has a `manualTransactionId`. Unmatched synced transactions have no
+  suggestion row and appear in `GET /reconcile/unmatched`.
+- `POST /reconcile/unignore` reverses an ignore so the synced transaction can be matched again.

@@ -80,7 +80,7 @@ const seed = {
       balance: 125000, status: 'active' },
     { id: 'a2', name: 'Credit Card', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
       ownerType: 'user', ownerUserId: 'u1', source: 'manual', creditLimit: 500000,
-      balance: -80000, status: 'active' },
+      creditCard: null, balance: -80000, status: 'active' },
     { id: 'a3', name: 'Joint Savings', type: 'savings', currency: 'BRL',
       ownerType: 'household', ownerHouseholdId: 'h1', source: 'manual', balance: 300000,
       status: 'active' },
@@ -94,8 +94,12 @@ const seed = {
     { id: 't1', accountId: 'a1', amount: 500000, currency: 'BRL', date: '2026-11-28',
       description: 'Salary', categoryId: 'c1', type: 'income', status: 'posted', source: 'manual' },
     { id: 't2', accountId: 'a2', amount: -12000, currency: 'BRL', date: '2026-11-27',
-      description: 'Supermarket', categoryId: 'c2', type: 'expense', status: 'posted',
-      source: 'pluggy', externalId: 'px1' },
+      description: 'Supermarket 3/12', categoryId: 'c2', type: 'expense', status: 'posted',
+      source: 'pluggy', externalId: 'px1', postedAt: '2026-11-27T12:00:00Z',
+      installment: { number: 3, total: 12, totalAmount: 144000, groupId: 'buy-1', billId: 'bill-1' } },
+    { id: 't4', accountId: 'a1', amount: -8000, currency: 'BRL', date: '2026-12-05',
+      description: 'Rent (scheduled)', categoryId: null, type: 'expense', status: 'scheduled',
+      source: 'manual', externalId: null, postedAt: null, installment: null },
     { id: 't3', accountId: 'a3', amount: -4500, currency: 'BRL', date: '2026-11-26',
       description: 'Bus pass', categoryId: 'c3', type: 'expense', status: 'posted',
       source: 'pluggy', externalId: 'px2' },
@@ -129,19 +133,23 @@ const store = {
   me:        delay(() => db.user),
   session:   null,                       // set by the login screen
 
-  listAccounts:        delay(() => db.accounts),
+  // every list takes an optional scope { ownerType, ownerId } and returns { data, meta }
+  listAccounts:        delay((scope) => ({ data: db.accounts.filter((a) => matchesScope(a, scope)) })),
   createAccount:       delay((input) => { const a = { id: uid(), ...input }; db.accounts.push(a); save(); return a; }),
   updateAccount:       delay((id, patch) => Object.assign(db.accounts.find(a => a.id === id), patch)),
   deleteAccount:       delay((id) => { db.accounts = db.accounts.filter(a => a.id !== id); save(); }),
 
-  listTransactions:    delay((q = {}) => filterTxs(db.transactions, q)),
+  listTransactions:    delay((q = {}) => ({ data: filterTxs(db.transactions, q), meta: {} })),
   createTransaction:   delay((input) => { const t = { id: uid(), ...input }; db.transactions.push(t); save(); return t; }),
   updateTransaction:   delay((id, patch) => Object.assign(db.transactions.find(t => t.id === id), patch)),
   deleteTransaction:   delay((id) => { db.transactions = db.transactions.filter(t => t.id !== id); save(); }),
 
-  listCategories:      delay(() => db.categories),
-  listInvestments:    delay(() => db.investments),   // read-only (Pluggy)
-  // ... households/memberships, connections + sync, reconcile/match/ignore
+  createTransfer:      delay((input) => { /* two type=transfer rows, atomic */ }),
+  deleteTransfer:      delay((id) => { /* remove both legs */ }),
+
+  listCategories:      delay((scope) => ({ data: db.categories.filter((c) => matchesScope(c, scope)) })),
+  listInvestments:     delay((scope) => ({ data: db.investments.filter((i) => matchesScope(i, scope)) })),  // read-only (Pluggy)
+  // ... households/memberships, connections + sync, reconcile/match/ignore/unignore
 };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -158,6 +166,7 @@ const routes = {
   '#/accounts':      renderAccounts,
   '#/accounts/new':  renderAccountForm,
   '#/transactions':  renderTransactions,
+  '#/investments':   renderInvestments,
   '#/categories':    renderCategories,
   '#/households':    renderHouseholds,
   '#/connect':       renderConnect,
@@ -204,13 +213,13 @@ menu. Accounts, transactions, categories and investments are scoped to the selec
 | `#/login` | mock sign-in (button sets `store.session`) | auth | 01 |
 | `#/` | dashboard: balances, recent transactions | overview | 03 |
 | `#/accounts` | list + delete | accounts | 02 |
-| `#/accounts/new` (+ edit) | form; credit-card fields (`type`, `creditLimit`) | accounts | 02 |
-| `#/accounts/:id` | detail + its transactions | accounts | 02/03 |
-| `#/transactions` | list + filters (account/date/category/type/status) + pagination | transactions | 03 |
-| `#/transactions/new` (+ edit) | form + category picker | transactions | 03 |
+| `#/accounts/new` (+ edit) | form; credit-card fields (`type`, `creditLimit`); read-only Pluggy credit data on detail | accounts | 02 |
+| `#/accounts/:id` | detail + its transactions + credit-card panel | accounts | 02/03 |
+| `#/transactions` | list + filters (account/date/category/type/status) + pagination; `3/12` installment badge; scheduled rows shown as Upcoming | transactions | 03 |
+| `#/transactions/new` (+ edit) | form + category picker + scheduled date/status; transfer form | transactions | 03 |
 | `#/investments` | list positions (type/subtype, invested vs current, gain/loss) | investments | 05 |
 | `#/categories` | manage categories | categories | 03/04 |
-| `#/households` | create household, invite, roles | households | 04 |
+| `#/households` | create household, add member by email, roles | households | 04 |
 | `#/connect` | mock Pluggy connect (button creates a connection + imports synced txns) | pluggy | 05 |
 | `#/reconcile` | unmatched + suggested matches; confirm/ignore | reconciliation | 06 |
 

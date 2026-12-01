@@ -198,6 +198,10 @@ td.actions .btn { margin-left: 4px; }
 .badge-expense { background: var(--warn-soft); color: var(--warn); }
 .badge-transfer { background: var(--accent-soft); color: var(--accent); }
 .badge-pending, .badge-syncing, .badge-suggested { background: var(--warn-soft); color: var(--warn); }
+.badge-scheduled { background: var(--accent-soft); color: var(--accent); }
+.badge-matched { background: var(--ok-soft); color: var(--ok); }
+.badge-ignored { background: #eef2f7; color: #465066; }
+.badge-installment { background: #f5f3ff; color: #7c3aed; margin-left: 4px; }
 .badge-error, .badge-disconnected { background: var(--danger-soft); color: var(--danger); }
 .badge-pluggy { background: var(--accent-soft); color: var(--accent); }
 .badge-manual, .badge-credit_card, .badge-savings { background: #eef2f7; color: #465066; }

@@ -83,8 +83,8 @@ fintrack/
 1. Frontend: `supabase.auth.signInWithOAuth({ provider: "google" })`.
 2. Supabase returns a session (JWT access + refresh token); client stores and refreshes.
 3. Frontend sends `Authorization: Bearer <token>` on every API call.
-4. Backend middleware verifies the JWT (Supabase project JWT secret, HS256 — or JWKS), extracts
-   `sub` and `email`.
+4. Backend middleware verifies the JWT via Supabase **JWKS** (cached keys, issuer/audience
+   checked); the legacy HS256 project secret is a fallback. Extracts `sub` and `email`.
 5. Backend resolves `sub` → `User`; auto-provisions if missing.
 6. Request proceeds with `user` in context.
 
@@ -94,13 +94,20 @@ fintrack/
 `apiKey` (`POST https://api.pluggy.ai/auth`, valid 2h) and mints a short-lived connect token
 (`POST https://api.pluggy.ai/connect_token` with `X-API-KEY`, valid 30min) → frontend opens the
 Pluggy Connect widget with that `accessToken` → user authenticates → the widget's `onSuccess`
-returns an `itemId` → frontend `POST /api/v1/connections` (itemId) → backend stores the
-`Connection` and triggers an initial sync.
+returns an `itemId` → frontend `POST /api/v1/connections` (itemId + destination
+`ownerType`/`ownerId`) → backend stores the `Connection` and triggers an initial sync.
 
-**Sync (read-only):** fetch accounts (`GET https://api.pluggy.ai/accounts?itemId=…`) → upsert; for
-each account fetch transactions (`GET https://api.pluggy.ai/transactions?accountId=…`, paginated)
-→ upsert; fetch investments (`GET https://api.pluggy.ai/investments?itemId=…`) → upsert; then run
-reconciliation matching → update `Connection.status`/`last_synced_at`.
+The connection belongs to the connecting user; imported accounts and investments inherit the chosen
+destination owner (personal or a household the user belongs to). `DELETE /connections/:id`
+disconnects the item and stops future syncs while keeping imported data.
+
+**Sync (read-only):** fetch accounts (`GET https://api.pluggy.ai/accounts?itemId=…`) → upsert
+(including `creditData` → credit-card fields and `connection_id`); for each account fetch
+transactions (`GET https://api.pluggy.ai/transactions?accountId=…`, paginated) → upsert
+(including `creditCardMetadata` → installment fields, and future-dated rows → `status=scheduled`);
+fetch investments (`GET https://api.pluggy.ai/investments?itemId=…`) → upsert (with `connection_id`);
+then run reconciliation matching → update `Connection.status`/`last_synced_at`. Scheduled
+transactions are excluded from reconciliation until they post.
 
 - **Amounts:** Pluggy returns signed decimal amounts in the account currency; convert to minor
   units at the boundary (`round(amount × 100)`, 2-decimal currencies only in v1 — see
@@ -121,8 +128,18 @@ live credentials needed to develop.
 
 - Every resource is scoped to an owner (`user_id` or `household_id`).
 - Personal: only the owning user.
-- Shared: all household members read; write limited by role — `owner`/`admin` full, `member`
-  writes transactions on shared accounts but not metadata or membership.
+- Shared: all household members read; writes are limited by role.
+
+| Action | owner | admin | member |
+|--------|:-----:|:-----:|:------:|
+| Read shared accounts/transactions/categories/investments | ✅ | ✅ | ✅ |
+| Create/edit/delete transactions on shared accounts | ✅ | ✅ | ✅ |
+| Create/edit/delete shared accounts and categories | ✅ | ✅ | ❌ |
+| Manage membership / household metadata | ✅ | ✅ | ❌ |
+| Delete household / transfer ownership | ✅ | ❌ | ❌ |
+
+Transactions carry `created_by` for audit; members may edit any transaction on a shared account
+(household trust model), while account/category metadata stays owner/admin-only.
 
 ## Security
 
@@ -137,7 +154,17 @@ live credentials needed to develop.
 
 `docker-compose.yml` services: `postgres`, `backend` (Go API), `frontend` (Vite, proxies `/api`).
 
-Toolchain (Go + bun) is pinned in `mise.toml`; run `mise install` to provision local SDKs.
+```bash
+mise install                 # provision Go + bun
+cp .env.example .env
+docker compose up --build
+# frontend: http://localhost:5173
+# backend:  http://localhost:8080/health
+```
+
+The Vite dev server proxies `/api` to the backend service, so the browser calls `/api/health`
+(alias of `/health`). Toolchain (Go + bun) is pinned in `mise.toml`; run `mise install` to provision
+local SDKs.
 
 Early dev can run against local Postgres while Supabase Auth uses a hosted project or
 `supabase start` (local Auth). Keep Supabase configurable.

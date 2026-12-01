@@ -21,9 +21,11 @@ Manage accounts and credit cards (personal scope; household scope lands in part 
 ## Outputs (contracts)
 
 - `accounts` table including `owner_type`/`owner_user_id`/`owner_household_id` (personal only for
-  now).
+  now), credit-card fields (`credit_limit` + read-only `creditData` columns), and
+  `connection_id` (nullable; populated in part 05).
 - Accounts endpoints (`list/create/get/patch/delete`) matching `assets/api.md` Account shape.
-- Personal ownership scoping: a user only sees their own accounts.
+- Personal ownership scoping: a user only sees their own accounts. Delete is a soft delete that
+  cascades to the account's transactions.
 
 ## Context (read these)
 
@@ -37,10 +39,10 @@ Manage accounts and credit cards (personal scope; household scope lands in part 
 - [ ] Backend: accounts store + handlers (list/create/get/update/soft-delete).
 - [ ] Backend: ownership scoping to the current user (`owner_type='user'`).
 - [ ] Frontend: accounts list; create/edit form with credit-card fields (`type`, `credit_limit`);
-      delete confirmation.
+      credit-card detail panel for read-only Pluggy fields; delete confirmation.
 - [ ] Tests for account handlers (scoping + validation).
 
 ## Acceptance criteria
 
-- Full CRUD persisted; credit cards show `credit_limit`.
+- Full CRUD persisted; credit cards show `credit_limit` (and `creditCard` fields when synced).
 - A user cannot access another user's accounts (`403`/`404`).

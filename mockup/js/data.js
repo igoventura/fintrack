@@ -50,21 +50,29 @@ const seed = {
   ],
   accounts: [
     { id: 'a1', name: 'Checking', type: 'checking', currency: 'BRL', institution: 'Nubank',
-      accountNumber: '•••• 1234', creditLimit: null, balance: 125000,
+      accountNumber: '•••• 1234', creditLimit: null, creditCard: null, balance: 125000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'pluggy', pluggyAccountId: 'pa1', status: 'active' },
+      source: 'pluggy', pluggyAccountId: 'pa1', connectionId: 'conn1', status: 'active' },
     { id: 'a2', name: 'Credit Card', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
-      accountNumber: '•••• 5678', creditLimit: 500000, balance: -80000,
+      accountNumber: '•••• 5678', creditLimit: 500000, creditCard: null, balance: -80000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'manual', pluggyAccountId: null, status: 'active' },
+      source: 'manual', pluggyAccountId: null, connectionId: null, status: 'active' },
     { id: 'a3', name: 'Joint Savings', type: 'savings', currency: 'BRL',
-      institution: null, accountNumber: null, creditLimit: null, balance: 300000,
+      institution: null, accountNumber: null, creditLimit: null, creditCard: null, balance: 300000,
       ownerType: 'household', ownerUserId: null, ownerHouseholdId: 'h1',
-      source: 'manual', pluggyAccountId: null, status: 'active' },
+      source: 'manual', pluggyAccountId: null, connectionId: null, status: 'active' },
     { id: 'a4', name: 'US Savings', type: 'savings', currency: 'USD',
-      institution: null, accountNumber: null, creditLimit: null, balance: 250000,
+      institution: null, accountNumber: null, creditLimit: null, creditCard: null, balance: 250000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'manual', pluggyAccountId: null, status: 'active' },
+      source: 'manual', pluggyAccountId: null, connectionId: null, status: 'active' },
+    { id: 'a5', name: 'Nubank Mastercard', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
+      accountNumber: '•••• 9012', creditLimit: 800000, balance: -45000,
+      creditCard: {
+        brand: 'MASTERCARD', level: 'PLATINUM', limit: 800000, availableLimit: 755000,
+        dueDate: '2026-12-10', closeDate: '2026-12-03', minimumPayment: 9000,
+      },
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
+      source: 'pluggy', pluggyAccountId: 'pa2', connectionId: 'conn1', status: 'active' },
   ],
   categories: [
     { id: 'c1', name: 'Salary', parentId: null, ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null },
@@ -76,51 +84,85 @@ const seed = {
     { id: 'v1', type: 'SECURITY', subtype: 'PGBL', name: 'ITAU Sandbox previdencia', code: null, isin: null,
       issuer: 'ITAU UNIBANCO ASSET MANAGEMENT LTDA', institution: 'Itaú', quantity: null,
       amount: 172042, balance: 1172042, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv1' },
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv1',
+      connectionId: 'conn1' },
     { id: 'v2', type: 'SECURITY', subtype: 'RETIREMENT', name: 'Pluggy PREVIDENCIA', code: null, isin: null,
       issuer: 'Banco do Pluggy', institution: 'Pluggy', quantity: null,
       amount: 100000, balance: 135939, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv2' },
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv2',
+      connectionId: 'conn1' },
     { id: 'v3', type: 'MUTUAL_FUND', subtype: 'INVESTMENT_FUND', name: 'Fondo de Investimento Premium', code: null, isin: null,
       issuer: null, institution: null, quantity: 3,
       amount: 150000, balance: 135939, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv3' },
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv3',
+      connectionId: 'conn1' },
     { id: 'v4', type: 'FIXED_INCOME', subtype: 'CDB', name: 'CDR', code: null, isin: null,
       issuer: 'Banco do Pluggy', institution: null, quantity: null,
       amount: 200000, balance: 200000, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv4' },
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv4',
+      connectionId: 'conn1' },
     { id: 'v5', type: 'ETF', subtype: 'ETF', name: 'ISUS11 STOCK', code: 'ISUS11', isin: '123456789',
       issuer: null, institution: null, quantity: 1,
       amount: 200000, balance: 200000, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv5' },
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv5',
+      connectionId: 'conn1' },
     { id: 'v6', type: 'EQUITY', subtype: 'REAL_ESTATE_FUND', name: 'GGRC11', code: 'GGRC11', isin: 'BRGGRCCTF002',
       issuer: 'GGR COVEPI RENDA FDO INV IMOB', institution: null, quantity: 1,
       amount: 11840, balance: 11840, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv6' },
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv6',
+      connectionId: 'conn1' },
   ],
   transactions: [
     { id: 't1', accountId: 'a1', amount: 500000, currency: 'BRL', date: '2026-11-28',
       description: 'Salary', categoryId: 'c1', type: 'income', status: 'posted',
-      source: 'manual', externalId: null, note: null, tags: ['work'] },
+      source: 'manual', externalId: null, postedAt: '2026-11-28T09:00:00Z', createdBy: 'u1',
+      installment: null, note: null, tags: ['work'] },
     { id: 't2', accountId: 'a2', amount: -12000, currency: 'BRL', date: '2026-11-27',
       description: 'Supermarket', categoryId: 'c2', type: 'expense', status: 'posted',
-      source: 'pluggy', externalId: 'px1', note: null, tags: [] },
+      source: 'pluggy', externalId: 'px1', postedAt: '2026-11-27T18:00:00Z', createdBy: null,
+      installment: null, note: null, tags: [] },
     { id: 't3', accountId: 'a3', amount: -4500, currency: 'BRL', date: '2026-11-26',
       description: 'Bus pass', categoryId: 'c3', type: 'expense', status: 'posted',
-      source: 'pluggy', externalId: 'px2', note: null, tags: [] },
+      source: 'pluggy', externalId: 'px2', postedAt: '2026-11-26T08:00:00Z', createdBy: null,
+      installment: null, note: null, tags: [] },
     { id: 't4', accountId: 'a2', amount: -12000, currency: 'BRL', date: '2026-11-27',
       description: 'Supermarket', categoryId: 'c2', type: 'expense', status: 'posted',
-      source: 'manual', externalId: null, note: 'typed by hand', tags: [] },
+      source: 'manual', externalId: null, postedAt: '2026-11-27T12:00:00Z', createdBy: 'u1',
+      installment: null, note: 'typed by hand', tags: [] },
     { id: 't5', accountId: 'a2', amount: -8900, currency: 'BRL', date: '2026-11-25',
       description: 'Restaurant', categoryId: 'c4', type: 'expense', status: 'posted',
-      source: 'pluggy', externalId: 'px3', note: null, tags: [] },
+      source: 'pluggy', externalId: 'px3', postedAt: '2026-11-25T22:00:00Z', createdBy: null,
+      installment: null, note: null, tags: [] },
     { id: 't6', accountId: 'a3', amount: -4500, currency: 'BRL', date: '2026-11-26',
       description: 'Bus', categoryId: 'c3', type: 'expense', status: 'posted',
-      source: 'manual', externalId: null, note: null, tags: [] },
+      source: 'manual', externalId: null, postedAt: '2026-11-26T07:30:00Z', createdBy: 'u1',
+      installment: null, note: null, tags: [] },
+    { id: 't7', accountId: 'a1', amount: -180000, currency: 'BRL', date: '2026-12-05',
+      description: 'Rent (scheduled)', categoryId: null, type: 'expense', status: 'scheduled',
+      source: 'manual', externalId: null, postedAt: null, createdBy: 'u1',
+      installment: null, note: 'upcoming', tags: ['home'] },
+    { id: 't8', accountId: 'a5', amount: -12000, currency: 'BRL', date: '2026-11-27',
+      description: 'Laptop', categoryId: null, type: 'expense', status: 'posted',
+      source: 'pluggy', externalId: 'px4', postedAt: '2026-11-27T10:00:00Z', createdBy: null,
+      installment: { number: 3, total: 12, totalAmount: 144000, groupId: 'buy-laptop', billId: 'bill-1' },
+      note: null, tags: [] },
+    { id: 't9', accountId: 'a1', amount: -50000, currency: 'BRL', date: '2026-11-20',
+      description: 'Pay credit card', categoryId: null, type: 'transfer', status: 'posted',
+      source: 'manual', externalId: null, postedAt: '2026-11-20T12:00:00Z', createdBy: 'u1',
+      installment: null, note: null, tags: [] },
+    { id: 't10', accountId: 'a2', amount: 50000, currency: 'BRL', date: '2026-11-20',
+      description: 'Payment from checking', categoryId: null, type: 'transfer', status: 'posted',
+      source: 'manual', externalId: null, postedAt: '2026-11-20T12:00:00Z', createdBy: 'u1',
+      installment: null, note: null, tags: [] },
+  ],
+  transfers: [
+    { id: 'tr1', fromTransactionId: 't9', toTransactionId: 't10', amount: 50000,
+      currency: 'BRL', date: '2026-11-20', description: 'Pay credit card' },
   ],
   connections: [
     { id: 'conn1', pluggyItemId: 'item1', institutionName: 'Nubank', status: 'connected',
-      lastSyncedAt: '2026-11-29T10:00:00Z' },
+      lastSyncedAt: '2026-11-29T10:00:00Z', disconnectedAt: null,
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null },
   ],
   matches: [
     { id: 'm1', manualTransactionId: 't4', syncedTransactionId: 't2', confidence: 0.9,
@@ -132,17 +174,26 @@ const seed = {
 
 const INSTITUTIONS = {
   'Nubank': {
-    accounts: [{ name: 'Nubank Checking', type: 'checking', currency: 'BRL' }],
+    accounts: [
+      { name: 'Nubank Checking', type: 'checking', currency: 'BRL', creditLimit: null, creditCard: null },
+      { name: 'Nubank Card', type: 'credit_card', currency: 'BRL', creditLimit: 600000,
+        creditCard: { brand: 'MASTERCARD', level: 'GOLD', limit: 600000, availableLimit: 540000,
+          dueDate: '2026-12-10', closeDate: '2026-12-03', minimumPayment: 7000 } },
+    ],
     txns: [
-      { amount: -5000, description: 'iFood', type: 'expense' },
-      { amount: -3500, description: 'Uber', type: 'expense' },
+      { accountIndex: 0, amount: -5000, description: 'iFood', type: 'expense' },
+      { accountIndex: 1, amount: -9000, description: 'Streaming 2/6', type: 'expense',
+        installment: { number: 2, total: 6, totalAmount: 54000, groupId: 'buy-stream', billId: 'bill-2' } },
+      { accountIndex: 0, amount: -3500, description: 'Uber', type: 'expense' },
+      { accountIndex: 0, amount: -12000, description: 'Electric bill (scheduled)', type: 'expense',
+        status: 'scheduled', daysAhead: 7 },
     ],
   },
   'Banco Inter': {
-    accounts: [{ name: 'Inter Checking', type: 'checking', currency: 'BRL' }],
+    accounts: [{ name: 'Inter Checking', type: 'checking', currency: 'BRL', creditLimit: null, creditCard: null }],
     txns: [
-      { amount: -6000, description: 'Academia', type: 'expense' },
-      { amount: -2900, description: 'Farmácia', type: 'expense' },
+      { accountIndex: 0, amount: -6000, description: 'Academia', type: 'expense' },
+      { accountIndex: 0, amount: -2900, description: 'Farmácia', type: 'expense' },
     ],
   },
 };
@@ -196,6 +247,7 @@ function filterTxs(txs, q = {}) {
   if (q.categoryId) out = out.filter((t) => t.categoryId === q.categoryId);
   if (q.type) out = out.filter((t) => t.type === q.type);
   if (q.status) out = out.filter((t) => t.status === q.status);
+  else if (!q.includeScheduled) out = out.filter((t) => t.status !== 'scheduled');
   if (q.search) {
     const s = String(q.search).toLowerCase();
     out = out.filter((t) => (t.description || '').toLowerCase().includes(s) || (t.note || '').toLowerCase().includes(s));
@@ -207,48 +259,66 @@ function filterTxs(txs, q = {}) {
   return { data: out.slice(offset, offset + limit), meta: { limit, offset, total } };
 }
 
-function importSynced(institution, n = 2) {
+function importSynced(institution, n = 2, conn = null) {
   const spec = INSTITUTIONS[institution] || INSTITUTIONS.Nubank;
-  let account = db.accounts.find((a) => a.source === 'pluggy' && a.institution === institution);
-  let accountId;
-  if (account) {
-    accountId = account.id;
-  } else {
-    account = {
-      id: uid(),
-      name: spec.accounts[0].name,
-      type: spec.accounts[0].type,
-      currency: spec.accounts[0].currency,
-      institution,
-      accountNumber: null,
-      creditLimit: null,
-      balance: 0,
-      ownerType: 'user',
-      ownerUserId: meUserId(),
-      ownerHouseholdId: null,
-      source: 'pluggy',
-      pluggyAccountId: uid(),
-      status: 'active',
-    };
-    db.accounts.push(account);
-    accountId = account.id;
-  }
+  const connectionId = conn ? conn.id : null;
+  const ownerType = conn ? conn.ownerType : 'user';
+  const ownerUserId = conn ? conn.ownerUserId : meUserId();
+  const ownerHouseholdId = conn ? conn.ownerHouseholdId : null;
+
+  // ensure every account in the institution exists (idempotent by name + institution)
+  const accountIds = spec.accounts.map((sa) => {
+    let account = db.accounts.find(
+      (a) => a.source === 'pluggy' && a.institution === institution && a.name === sa.name
+    );
+    if (!account) {
+      account = {
+        id: uid(),
+        name: sa.name,
+        type: sa.type,
+        currency: sa.currency,
+        institution,
+        accountNumber: null,
+        creditLimit: sa.creditLimit || null,
+        creditCard: sa.creditCard || null,
+        balance: 0,
+        ownerType,
+        ownerUserId,
+        ownerHouseholdId,
+        source: 'pluggy',
+        pluggyAccountId: uid(),
+        connectionId,
+        status: 'active',
+      };
+      db.accounts.push(account);
+    } else if (connectionId) {
+      account.connectionId = connectionId;
+    }
+    return account.id;
+  });
+
   const base = new Date();
   spec.txns.slice(0, n).forEach((t, i) => {
+    const account = spec.accounts[t.accountIndex || 0] || spec.accounts[0];
+    const accountId = accountIds[t.accountIndex || 0];
     const d = new Date(base);
-    d.setDate(base.getDate() - i);
+    d.setDate(base.getDate() + (t.daysAhead != null ? t.daysAhead : -i));
+    const status = t.status || 'posted';
     db.transactions.push({
       id: uid(),
       accountId,
       amount: t.amount,
-      currency: spec.accounts[0].currency,
+      currency: account.currency,
       date: d.toISOString().slice(0, 10),
       description: t.description,
       categoryId: null,
       type: t.type,
-      status: 'posted',
+      status,
       source: 'pluggy',
       externalId: uid(),
+      postedAt: status === 'posted' ? new Date().toISOString() : null,
+      createdBy: null,
+      installment: t.installment || null,
       note: null,
       tags: [],
     });
@@ -265,27 +335,39 @@ const store = {
 
   // connections  ->  /api/v1/connections
   listConnections: delay(() => ({ data: db.connections })),
-  createConnection: delay(({ institution = 'Nubank' } = {}) => {
+  createConnection: delay(({ institution = 'Nubank', ownerType = 'user', ownerId } = {}) => {
     const conn = {
       id: uid(),
       pluggyItemId: uid(),
       institutionName: institution,
       status: 'connected',
       lastSyncedAt: new Date().toISOString(),
+      disconnectedAt: null,
+      ownerType,
+      ownerUserId: ownerType === 'user' ? (ownerId || meUserId()) : null,
+      ownerHouseholdId: ownerType === 'household' ? ownerId : null,
     };
     db.connections.push(conn);
-    importSynced(institution);
+    importSynced(institution, 3, conn);
     save();
     return conn;
   }),
   syncConnection: delay((id) => {
     const c = db.connections.find((x) => x.id === id);
-    if (!c) return null;
+    if (!c || c.status === 'disconnected') return null;
     c.status = 'syncing';
     save();
     c.status = 'connected';
     c.lastSyncedAt = new Date().toISOString();
-    importSynced(c.institutionName, 1);
+    importSynced(c.institutionName, 1, c);
+    save();
+    return c;
+  }),
+  disconnectConnection: delay((id) => {
+    const c = db.connections.find((x) => x.id === id);
+    if (!c) return null;
+    c.status = 'disconnected';
+    c.disconnectedAt = new Date().toISOString();
     save();
     return c;
   }),
@@ -294,7 +376,15 @@ const store = {
   listAccounts: delay((scope) => ({ data: db.accounts.filter((a) => matchesScope(a, scope)) })),
   getAccount: delay((id) => db.accounts.find((a) => a.id === id) || null),
   createAccount: delay((input) => {
-    const a = { id: uid(), pluggyAccountId: null, ...input };
+    const a = {
+      id: uid(),
+      source: 'manual',
+      pluggyAccountId: null,
+      connectionId: null,
+      creditCard: null,
+      status: 'active',
+      ...input,
+    };
     db.accounts.push(a);
     save();
     return a;
@@ -306,8 +396,18 @@ const store = {
     return a;
   }),
   deleteAccount: delay((id) => {
+    // cascade: drop the account, its transactions, and any transfer pairs touching it
+    const doomed = new Set(db.transactions.filter((t) => t.accountId === id).map((t) => t.id));
+    db.transfers = db.transfers.filter((tr) => {
+      if (doomed.has(tr.fromTransactionId) || doomed.has(tr.toTransactionId)) {
+        doomed.add(tr.fromTransactionId);
+        doomed.add(tr.toTransactionId);
+        return false;
+      }
+      return true;
+    });
     db.accounts = db.accounts.filter((a) => a.id !== id);
-    db.transactions = db.transactions.filter((t) => t.accountId !== id);
+    db.transactions = db.transactions.filter((t) => !doomed.has(t.id));
     save();
   }),
 
@@ -316,18 +416,22 @@ const store = {
   getTransaction: delay((id) => db.transactions.find((t) => t.id === id) || null),
   createTransaction: delay((input) => {
     const acct = db.accounts.find((a) => a.id === input.accountId);
+    const status = input.status || 'posted';
     const t = {
       id: uid(),
       accountId: input.accountId,
       amount: input.amount,
-      currency: input.currency || (acct && acct.currency) || 'BRL',
+      currency: (acct && acct.currency) || 'BRL',
       date: input.date || today(),
       description: input.description || '',
       categoryId: input.categoryId || null,
       type: input.type || 'expense',
-      status: input.status || 'posted',
+      status,
       source: 'manual',
       externalId: null,
+      postedAt: status === 'posted' ? new Date().toISOString() : null,
+      createdBy: meUserId(),
+      installment: null,
       note: input.note || null,
       tags: input.tags || [],
     };
@@ -337,13 +441,57 @@ const store = {
   }),
   updateTransaction: delay((id, patch) => {
     const t = db.transactions.find((x) => x.id === id);
-    if (t) Object.assign(t, patch);
+    if (t) {
+      Object.assign(t, patch);
+      if (t.status === 'posted' && !t.postedAt) t.postedAt = new Date().toISOString();
+      if (t.status === 'scheduled') t.postedAt = null;
+    }
     save();
     return t;
   }),
   deleteTransaction: delay((id) => {
     db.transactions = db.transactions.filter((t) => t.id !== id);
     save();
+  }),
+
+  // transfers  ->  /api/v1/transfers
+  listTransfers: delay(() => ({ data: db.transfers })),
+  createTransfer: delay(({ fromAccountId, toAccountId, amount, date, description } = {}) => {
+    const from = db.accounts.find((a) => a.id === fromAccountId);
+    const to = db.accounts.find((a) => a.id === toAccountId);
+    if (!from || !to || from.id === to.id || from.currency !== to.currency) return null;
+    const value = Math.abs(amount);
+    const day = date || today();
+    const out = {
+      id: uid(), accountId: from.id, amount: -value, currency: from.currency, date: day,
+      description: description || 'Transfer', categoryId: null, type: 'transfer', status: 'posted',
+      source: 'manual', externalId: null, postedAt: new Date().toISOString(), createdBy: meUserId(),
+      installment: null, note: null, tags: [],
+    };
+    const inn = {
+      id: uid(), accountId: to.id, amount: value, currency: to.currency, date: day,
+      description: description || 'Transfer', categoryId: null, type: 'transfer', status: 'posted',
+      source: 'manual', externalId: null, postedAt: new Date().toISOString(), createdBy: meUserId(),
+      installment: null, note: null, tags: [],
+    };
+    const transfer = {
+      id: uid(), fromTransactionId: out.id, toTransactionId: inn.id, amount: value,
+      currency: from.currency, date: day, description: description || 'Transfer',
+    };
+    db.transactions.push(out, inn);
+    db.transfers.push(transfer);
+    save();
+    return transfer;
+  }),
+  deleteTransfer: delay((id) => {
+    const tr = db.transfers.find((x) => x.id === id);
+    if (!tr) return null;
+    db.transactions = db.transactions.filter(
+      (t) => t.id !== tr.fromTransactionId && t.id !== tr.toTransactionId
+    );
+    db.transfers = db.transfers.filter((x) => x.id !== id);
+    save();
+    return tr;
   }),
 
   // categories  ->  /api/v1/categories
@@ -435,9 +583,23 @@ const store = {
   listUnmatched: delay(() => {
     const referenced = new Set(db.matches.map((m) => m.syncedTransactionId));
     return {
-      data: db.transactions.filter((t) => t.source === 'pluggy' && !referenced.has(t.id)),
+      data: db.transactions.filter((t) =>
+        t.source === 'pluggy' &&
+        t.status !== 'scheduled' &&
+        t.type !== 'transfer' &&
+        !referenced.has(t.id)
+      ),
     };
   }),
+  listIgnored: delay(() => ({
+    data: db.matches
+      .filter((m) => m.status === 'ignored')
+      .map((m) => ({
+        ...m,
+        synced: db.transactions.find((t) => t.id === m.syncedTransactionId) || null,
+      }))
+      .filter((m) => m.synced),
+  })),
   confirmMatch: delay((id) => {
     const m = db.matches.find((x) => x.id === id);
     if (m) { m.status = 'matched'; save(); }
@@ -453,6 +615,12 @@ const store = {
       method: 'manual',
       status: 'ignored',
     });
+    save();
+  }),
+  unignoreSynced: delay((syncedTransactionId) => {
+    db.matches = db.matches.filter(
+      (m) => !(m.syncedTransactionId === syncedTransactionId && m.status === 'ignored')
+    );
     save();
   }),
   matchManual: delay((syncedTransactionId, manualTransactionId) => {
