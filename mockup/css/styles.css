@@ -203,7 +203,7 @@ td.actions .btn { margin-left: 4px; }
 .badge-ignored { background: #eef2f7; color: #465066; }
 .badge-installment { background: #f5f3ff; color: #7c3aed; margin-left: 4px; }
 .badge-error, .badge-disconnected { background: var(--danger-soft); color: var(--danger); }
-.badge-pluggy { background: var(--accent-soft); color: var(--accent); }
+.badge-synced { background: var(--accent-soft); color: var(--accent); }
 .badge-manual, .badge-credit_card, .badge-savings { background: #eef2f7; color: #465066; }
 .badge-household, .badge-user { background: var(--accent-soft); color: var(--accent); }
 .badge-security, .badge-pgbl, .badge-retirement { background: #f5f3ff; color: #7c3aed; }

@@ -364,7 +364,7 @@ async function renderAccounts() {
                 <td>${badge(a.type, a.type)}</td>
                 <td>${esc(a.currency)}</td>
                 <td class="num">${moneySpan(a.balance || 0, a.currency)}</td>
-                <td>${badge(a.source, a.source)}</td>
+                <td>${badge(a.source === 'pluggy' ? 'Synced' : 'Manual', a.source === 'pluggy' ? 'synced' : 'manual')}</td>
                 <td>${badge(a.status, a.status)}</td>
                 <td class="actions">
                   <button class="btn btn-sm btn-ghost" data-action="account-edit" data-id="${a.id}">Edit</button>
@@ -426,7 +426,7 @@ async function renderAccountDetail(id) {
             </tbody>
           </table>
         </div>
-        <p class="hint" style="margin-top:8px">Read-only — synced from Pluggy credit data.</p>
+        <p class="hint" style="margin-top:8px">Read-only - synced from your connected card.</p>
       </section>` : ''}
 
       <section class="section">
@@ -857,7 +857,7 @@ async function renderInvestments() {
     <div class="page">
       <header class="page-header">
         <h1>Investments</h1>
-        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} — positions synced from Pluggy (read-only).</p>
+        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} - positions synced from your connected accounts (read-only).</p>
       </header>
 
       <div class="cards">
@@ -1027,7 +1027,7 @@ async function renderConnect() {
     <div class="page">
       <header class="page-header">
         <h1>Connect</h1>
-        <p class="muted">Link bank & credit-card accounts via Pluggy (read-only). New connections land in the space you are currently viewing.</p>
+        <p class="muted">Link bank & credit-card accounts (read-only). New connections land in the space you are currently viewing.</p>
       </header>
 
       <div class="cards">
@@ -1103,7 +1103,7 @@ async function renderReconcile() {
     <div class="page">
       <header class="page-header">
         <h1>Reconcile</h1>
-        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} — match synced (Pluggy) transactions against your manual entries.</p>
+        <p class="muted">${badge(activeContext.label, activeContext.ownerType === 'household' ? 'household' : 'user')} - match synced transactions against your manual entries.</p>
       </header>
 
       <section class="section">

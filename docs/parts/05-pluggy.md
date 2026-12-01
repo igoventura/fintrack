@@ -34,7 +34,7 @@ accounts + transactions + investments idempotently through it.
   implementing that port; provider JSON/statuses stay inside it.
 - `POST /api/v1/connections` (with destination `ownerType`/`ownerId`), `GET /api/v1/connections`,
   `POST /api/v1/connections/:id/sync`, `DELETE /api/v1/connections/:id` (disconnect, keep data).
-- Idempotent upsert of accounts + transactions + investments (natural keys: `pluggy_account_id`,
+- Idempotent upsert of accounts + transactions + investments (natural keys: `external_account_id`,
   `external_id`) with `connection_id` traceability; `creditData` → credit-card fields,
   `creditCardMetadata` → installment fields, future-dated rows → `status='scheduled'`.
 - `POST /api/v1/webhooks/pluggy` (signature-verified by the adapter; can be deferred if sandbox
@@ -43,7 +43,7 @@ accounts + transactions + investments idempotently through it.
 ## Context (read these)
 
 - [`../assets/architecture.md`](../assets/architecture.md) — open-finance flow (adapter), sync, webhooks.
-- [`../assets/database.md`](../assets/database.md) — `pluggy_connections`; external keys.
+- [`../assets/database.md`](../assets/database.md) — `connections`; external keys.
 - [`../assets/api.md`](../assets/api.md) — connections + webhook endpoints, Connection shape.
 
 ## Tasks

@@ -22,7 +22,7 @@
 | Toolchain | mise (`mise.toml`: go + bun + supabase) | available on owner's machine; Supabase CLI is provisioned by mise |
 | Local DB + Auth | `supabase start` (Supabase CLI) for dev; hosted project later | one Postgres for both Auth and app data; no split-brain between auth and `users` |
 | Dev containers | Docker via Rancher Desktop; compose runs `backend` + `frontend` only | Supabase CLI owns Postgres/Auth; a second compose Postgres would duplicate the database |
-| Open finance | provider-agnostic `openfinance.Provider` port; Pluggy adapter in v1 | provider may change; domain code and sync orchestration must not import Pluggy types. DB keys stay `pluggy_*` in v1 — a future provider adds a neutral external key (or a migration) |
+| Open finance | provider-agnostic `openfinance.Provider` port; Pluggy adapter in v1 | provider may change; domain code and sync orchestration must not import Pluggy types. External keys are provider-neutral from the start (`external_account_id`, `external_item_id`, `external_id`, `external_bill_id`); the adapter maps provider ids into them |
 | Pluggy amounts | convert decimal → minor units at sync boundary | Pluggy returns signed decimals (`-55.9`, `8500`, `21544.6`); we store `bigint` minor units, so sync multiplies by 100 and rounds (2-decimal currencies only in v1) |
 | Investments | read-only from Pluggy (v1) | Pluggy returns investments (funds/ETF/fixed income/equity/pension); display positions only, no manual buy/sell in v1; `type`/`subtype` stored as Pluggy-native text |
 | Tenant switcher | "Viewing" selector (Personal vs each household) scopes every screen | owner chose fully separated spaces; accounts/transactions/categories/investments are filtered by the selected owner (personal = user, shared = household) |
@@ -52,7 +52,7 @@
 | FX stance | No conversion and no stored rates in v1. If conversion is added later, Pluggy is the rate source. |
 | Supabase hosted vs. local | **Local `supabase start`** for dev (Auth + Postgres). Hosted project for deploy. JWT verification uses JWKS either way. |
 | Local DB topology | Supabase CLI provides Postgres (port 54322); `docker-compose.yml` runs only `backend` + `frontend`. No second compose Postgres — auth `sub` and `users` must live in the same database. |
-| Category enrichment | **Out of v1.** `categories.pluggy_category` stays in the schema for later. |
+| Category enrichment | **Out of v1.** `categories.external_category` stays in the schema for later. |
 | Ignore rules | **Exact transaction id only**, reversible (`ignore`/`unignore`). Pattern rules deferred. |
 | UUID version | **v4** (`gen_random_uuid()`). |
 | Open finance provider | **Adapter pattern**: `openfinance.Provider` port in the domain layer, Pluggy adapter in v1. Provider types stay inside the adapter. App creation deferred to Part 05. |

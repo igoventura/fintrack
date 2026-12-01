@@ -76,7 +76,7 @@ const seed = {
   ],
   accounts: [
     { id: 'a1', name: 'Checking', type: 'checking', currency: 'BRL', institution: 'Nubank',
-      ownerType: 'user', ownerUserId: 'u1', source: 'pluggy', pluggyAccountId: 'pa1',
+      ownerType: 'user', ownerUserId: 'u1', source: 'pluggy', externalAccountId: 'pa1',
       balance: 125000, status: 'active' },
     { id: 'a2', name: 'Credit Card', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
       ownerType: 'user', ownerUserId: 'u1', source: 'manual', creditLimit: 500000,
@@ -105,7 +105,7 @@ const seed = {
       source: 'pluggy', externalId: 'px2' },
   ],
   connections: [
-    { id: 'conn1', pluggyItemId: 'item1', institutionName: 'Nubank', status: 'connected',
+    { id: 'conn1', externalItemId: 'item1', institutionName: 'Nubank', status: 'connected',
       lastSyncedAt: '2026-11-29T10:00:00Z' },
   ],
   matches: [
@@ -148,7 +148,7 @@ const store = {
   deleteTransfer:      delay((id) => { /* remove both legs */ }),
 
   listCategories:      delay((scope) => ({ data: db.categories.filter((c) => matchesScope(c, scope)) })),
-  listInvestments:     delay((scope) => ({ data: db.investments.filter((i) => matchesScope(i, scope)) })),  // read-only (Pluggy)
+  listInvestments:     delay((scope) => ({ data: db.investments.filter((i) => matchesScope(i, scope)) })),  // read-only (synced)
   // ... households/memberships, connections + sync, reconcile/match/ignore/unignore
 };
 
@@ -213,14 +213,14 @@ menu. Accounts, transactions, categories and investments are scoped to the selec
 | `#/login` | mock sign-in (button sets `store.session`) | auth | 01 |
 | `#/` | dashboard: balances, recent transactions | overview | 03 |
 | `#/accounts` | list + delete | accounts | 02 |
-| `#/accounts/new` (+ edit) | form; credit-card fields (`type`, `creditLimit`); read-only Pluggy credit data on detail | accounts | 02 |
+| `#/accounts/new` (+ edit) | form; credit-card fields (`type`, `creditLimit`); read-only synced credit data on detail | accounts | 02 |
 | `#/accounts/:id` | detail + its transactions + credit-card panel | accounts | 02/03 |
 | `#/transactions` | list + filters (account/date/category/type/status) + pagination; `3/12` installment badge; scheduled rows shown as Upcoming | transactions | 03 |
 | `#/transactions/new` (+ edit) | form + category picker + scheduled date/status; transfer form | transactions | 03 |
 | `#/investments` | list positions (type/subtype, invested vs current, gain/loss) | investments | 05 |
 | `#/categories` | manage categories | categories | 03/04 |
 | `#/households` | create household, add member by email, roles | households | 04 |
-| `#/connect` | mock Pluggy connect (button creates a connection + imports synced txns) | pluggy | 05 |
+| `#/connect` | mock provider connect (button creates a connection + imports synced txns) | open finance | 05 |
 | `#/reconcile` | unmatched + suggested matches; confirm/ignore | reconciliation | 06 |
 
 ## Step 6 — Refine

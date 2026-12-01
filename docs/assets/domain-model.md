@@ -53,7 +53,7 @@ net position); sync negates Pluggy's positive outstanding balance.
 `type` (`income`/`expense`/`transfer`), `status` (`pending`/`posted`/`scheduled`), `source`
 (`manual`/`pluggy`/`system`), `external_id` (Pluggy id), `posted_at`, `created_by`, `note`, `tags`.
 Credit-card installments also carry `installment_number`, `installment_total`,
-`installment_total_amount`, `pluggy_bill_id`, and an optional `installment_group_id`.
+`installment_total_amount`, `external_bill_id`, and an optional `installment_group_id`.
 
 ### Scheduled & future transactions
 
@@ -65,7 +65,7 @@ out of scope in v1.
 ### Installments
 
 Credit-card installments remain individual transactions. Pluggy `creditCardMetadata` is stored as
-`installment_number`, `installment_total`, `installment_total_amount`, `pluggy_bill_id`, and an
+`installment_number`, `installment_total`, `installment_total_amount`, `external_bill_id`, and an
 optional `installment_group_id` (Pluggy purchase id when available; otherwise a deterministic key).
 The UI shows a `3/12` badge; grouping is a display concern in v1.
 

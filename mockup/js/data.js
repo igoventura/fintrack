@@ -52,19 +52,19 @@ const seed = {
     { id: 'a1', name: 'Checking', type: 'checking', currency: 'BRL', institution: 'Nubank',
       accountNumber: '•••• 1234', creditLimit: null, creditCard: null, balance: 125000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'pluggy', pluggyAccountId: 'pa1', connectionId: 'conn1', status: 'active' },
+      source: 'pluggy', externalAccountId: 'pa1', connectionId: 'conn1', status: 'active' },
     { id: 'a2', name: 'Credit Card', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
       accountNumber: '•••• 5678', creditLimit: 500000, creditCard: null, balance: -80000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'manual', pluggyAccountId: null, connectionId: null, status: 'active' },
+      source: 'manual', externalAccountId: null, connectionId: null, status: 'active' },
     { id: 'a3', name: 'Joint Savings', type: 'savings', currency: 'BRL',
       institution: null, accountNumber: null, creditLimit: null, creditCard: null, balance: 300000,
       ownerType: 'household', ownerUserId: null, ownerHouseholdId: 'h1',
-      source: 'manual', pluggyAccountId: null, connectionId: null, status: 'active' },
+      source: 'manual', externalAccountId: null, connectionId: null, status: 'active' },
     { id: 'a4', name: 'US Savings', type: 'savings', currency: 'USD',
       institution: null, accountNumber: null, creditLimit: null, creditCard: null, balance: 250000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'manual', pluggyAccountId: null, connectionId: null, status: 'active' },
+      source: 'manual', externalAccountId: null, connectionId: null, status: 'active' },
     { id: 'a5', name: 'Nubank Mastercard', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
       accountNumber: '•••• 9012', creditLimit: 800000, balance: -45000,
       creditCard: {
@@ -72,7 +72,7 @@ const seed = {
         dueDate: '2026-12-10', closeDate: '2026-12-03', minimumPayment: 9000,
       },
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'pluggy', pluggyAccountId: 'pa2', connectionId: 'conn1', status: 'active' },
+      source: 'pluggy', externalAccountId: 'pa2', connectionId: 'conn1', status: 'active' },
   ],
   categories: [
     { id: 'c1', name: 'Salary', parentId: null, ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null },
@@ -86,8 +86,8 @@ const seed = {
       amount: 172042, balance: 1172042, currency: 'BRL', status: 'active',
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv1',
       connectionId: 'conn1' },
-    { id: 'v2', type: 'SECURITY', subtype: 'RETIREMENT', name: 'Pluggy PREVIDENCIA', code: null, isin: null,
-      issuer: 'Banco do Pluggy', institution: 'Pluggy', quantity: null,
+    { id: 'v2', type: 'SECURITY', subtype: 'RETIREMENT', name: 'Aurora Previdencia', code: null, isin: null,
+      issuer: 'Banco Aurora', institution: 'Aurora', quantity: null,
       amount: 100000, balance: 135939, currency: 'BRL', status: 'active',
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv2',
       connectionId: 'conn1' },
@@ -97,7 +97,7 @@ const seed = {
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv3',
       connectionId: 'conn1' },
     { id: 'v4', type: 'FIXED_INCOME', subtype: 'CDB', name: 'CDR', code: null, isin: null,
-      issuer: 'Banco do Pluggy', institution: null, quantity: null,
+      issuer: 'Banco Aurora', institution: null, quantity: null,
       amount: 200000, balance: 200000, currency: 'BRL', status: 'active',
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv4',
       connectionId: 'conn1' },
@@ -160,7 +160,7 @@ const seed = {
       currency: 'BRL', date: '2026-11-20', description: 'Pay credit card' },
   ],
   connections: [
-    { id: 'conn1', pluggyItemId: 'item1', institutionName: 'Nubank', status: 'connected',
+    { id: 'conn1', externalItemId: 'item1', institutionName: 'Nubank', status: 'connected',
       lastSyncedAt: '2026-11-29T10:00:00Z', disconnectedAt: null,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null },
   ],
@@ -286,7 +286,7 @@ function importSynced(institution, n = 2, conn = null) {
         ownerUserId,
         ownerHouseholdId,
         source: 'pluggy',
-        pluggyAccountId: uid(),
+        externalAccountId: uid(),
         connectionId,
         status: 'active',
       };
@@ -338,7 +338,7 @@ const store = {
   createConnection: delay(({ institution = 'Nubank', ownerType = 'user', ownerId } = {}) => {
     const conn = {
       id: uid(),
-      pluggyItemId: uid(),
+      externalItemId: uid(),
       institutionName: institution,
       status: 'connected',
       lastSyncedAt: new Date().toISOString(),
@@ -379,7 +379,7 @@ const store = {
     const a = {
       id: uid(),
       source: 'manual',
-      pluggyAccountId: null,
+      externalAccountId: null,
       connectionId: null,
       creditCard: null,
       status: 'active',
@@ -514,7 +514,7 @@ const store = {
     save();
   }),
 
-  // investments  ->  /api/v1/investments  (read-only; synced from Pluggy)
+  // investments  ->  /api/v1/investments  (read-only; synced from connected accounts)
   listInvestments: delay((scope) => ({
     data: db.investments.filter((inv) => matchesScope(inv, scope)),
   })),

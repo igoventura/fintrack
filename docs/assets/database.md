@@ -65,12 +65,12 @@ touching persistence.
 | balance_close_date | date | Pluggy `creditData.balanceCloseDate` |
 | minimum_payment | bigint | Pluggy `creditData.minimumPayment` |
 | balance | bigint | optional; credit-card debt is **negative** |
-| connection_id | uuid fk → pluggy_connections.id null | added by part 05; sync traceability |
+| connection_id | uuid fk → connections.id null | added by part 05; sync traceability |
 | owner_type | text | `user`/`household` |
 | owner_user_id | uuid fk → users.id null | when owner_type = user |
 | owner_household_id | uuid fk → households.id null | when owner_type = household |
 | source | text | `manual`/`pluggy` |
-| pluggy_account_id | text null | sync natural key |
+| external_account_id | text null | provider account id (sync natural key) |
 | status | text | `active`/`closed`/`archived` |
 | deleted_at | timestamptz null | |
 | created_at / updated_at | timestamptz | |
@@ -79,7 +79,7 @@ Constraints:
 - Exactly one owner column set: `(owner_type='user' AND owner_user_id IS NOT NULL AND owner_household_id IS NULL) OR (owner_type='household' AND owner_household_id IS NOT NULL AND owner_user_id IS NULL)`.
 - `status` CHECK: `active`/`closed`/`archived`.
 - Credit fields only for `type='credit_card'` (CHECK; nullable otherwise).
-- Partial unique index `(source, pluggy_account_id)` where `pluggy_account_id IS NOT NULL AND deleted_at IS NULL`.
+- Partial unique index `(source, external_account_id)` where `external_account_id IS NOT NULL AND deleted_at IS NULL`.
 - Deleting an account is a soft delete; its transactions are soft-deleted in the same transaction.
 
 ### categories
@@ -91,7 +91,7 @@ Constraints:
 | parent_id | uuid fk → categories.id null | |
 | owner_type | text | `user`/`household` |
 | owner_user_id / owner_household_id | uuid null | as accounts |
-| pluggy_category | text null | enrichment mapping |
+| external_category | text null | provider category label (enrichment mapping) |
 | deleted_at | timestamptz null | |
 
 - Exactly one owner column set (as `accounts`).
@@ -119,7 +119,7 @@ Constraints:
 | status | text | `active`/`redeemed` |
 | source | text | `pluggy` in v1 (manual reserved for later) |
 | external_id | text null | Pluggy investment id |
-| connection_id | uuid fk → pluggy_connections.id null | added by part 05; sync traceability |
+| connection_id | uuid fk → connections.id null | added by part 05; sync traceability |
 | deleted_at | timestamptz null | |
 | created_at / updated_at | timestamptz | |
 
@@ -148,7 +148,7 @@ Constraints: exactly one owner column set (as `accounts`). Partial unique index
 | installment_total | int null | Pluggy `creditCardMetadata.totalInstallments` |
 | installment_total_amount | bigint null | Pluggy `creditCardMetadata.totalAmount` (minor units) |
 | installment_group_id | text null | purchase grouping key |
-| pluggy_bill_id | text null | Pluggy `creditCardMetadata.billId` |
+| external_bill_id | text null | provider `creditCardMetadata.billId` |
 | note | text | |
 | tags | text[] | |
 | deleted_at | timestamptz null | |
@@ -174,13 +174,13 @@ Constraints:
 Constraints: `source_transaction_id <> target_transaction_id`; unique on each side (one transfer
 leg per transaction). Both transactions use the same currency.
 
-### pluggy_connections
+### connections
 
 | column | type | notes |
 |--------|------|-------|
 | id | uuid pk | |
 | user_id | uuid fk → users.id not null | |
-| pluggy_item_id | text unique not null | |
+| external_item_id | text unique not null | provider item id |
 | institution_name | text | |
 | status | text | `connected`/`syncing`/`error`/`disconnected` |
 | last_synced_at | timestamptz null | |
@@ -211,7 +211,7 @@ One `goose` migration per logical change, applied in order; forward-only in norm
 Seed default categories via a separate idempotent step.
 
 Part 05 adds `connection_id` to `accounts` and `investments` via `ALTER TABLE` (the
-`pluggy_connections` table does not exist yet when parts 02–03 create those tables).
+`connections` table does not exist yet when parts 02–03 create those tables).
 
 ## RLS
 

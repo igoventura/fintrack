@@ -103,7 +103,7 @@ POST   /api/v1/reconcile/unignore
   "ownerUserId": "u1",
   "ownerHouseholdId": null,
   "source": "manual",
-  "pluggyAccountId": null,
+  "externalAccountId": null,
   "connectionId": null,
   "status": "active"
 }
@@ -246,7 +246,7 @@ POST   /api/v1/reconcile/unignore
 ```json
 {
   "id": "uuid",
-  "pluggyItemId": "item1",
+  "externalItemId": "item1",
   "institutionName": "Nubank",
   "status": "connected",
   "lastSyncedAt": "2026-11-29T10:00:00Z",
