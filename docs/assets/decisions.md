@@ -59,6 +59,7 @@
 | Backend tooling | golangci-lint v2 via mise; config in `backend/.golangci.yml` | one lint entry point; gofmt/goimports run as formatters |
 | Compose frontend | Vite dev server inside the image (`target: dev`), no source bind mounts | keeps `docker compose up --build` self-contained and reproducible; rebuild to pick up changes (HMR mounts deferred) |
 | Local Supabase project | `supabase/config.jsonc` committed (`project_id: fintrack`) | the quickstart works from a clean clone; auth provider settings land in Part 01 |
+| Hardening & observability (Part 07) | exact `json.Number` + `math/big.Rat` minor-unit rounding in Malvo adapter; unified `INTERNAL` error code & `response.List` nil-slice normalization; request-scoped `slog` logger via `logging.WithLogger`/`FromContext` with sanitized `X-Request-Id`; `00007_query_indexes.sql` (`transactions_account_active_date_idx`, `reconciliation_matches_manual_idx`); GitHub Actions CI with Postgres 17 service container | eliminates IEEE-754 rounding errors (e.g. `1.005`), guarantees consistent API envelopes, ensures every log carries `request_id`/`user_id`, accelerates hot transaction/reconciliation queries, and gates every push/PR |
 
 ## Open questions
 

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 
 	"github.com/igoventura/fintrack/backend/internal/api/response"
 	"github.com/igoventura/fintrack/backend/internal/auth"
+	"github.com/igoventura/fintrack/backend/internal/logging"
 	"github.com/igoventura/fintrack/backend/internal/store"
 )
 
@@ -52,6 +54,8 @@ func Auth(verifier TokenVerifier, users UserProvisioner) gin.HandlerFunc {
 
 		c.Set(ContextKeyUser, user)
 		c.Set(ContextKeyUserID, user.ID)
+		reqLogger := logging.FromContext(c.Request.Context()).With(slog.String("user_id", user.ID))
+		c.Request = c.Request.WithContext(logging.WithLogger(c.Request.Context(), reqLogger))
 		c.Next()
 	}
 }

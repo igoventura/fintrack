@@ -1,6 +1,6 @@
 # Part 07 — Hardening & Polish
 
-> Status: ⬜ not started · Depends on: 06
+> Status: ✅ done · Depends on: 06
 
 ## Start (kickoff)
 
@@ -49,12 +49,12 @@ This part adds no new screens. Re-check the whole app as a regression pass:
 
 ## Tasks
 
-- [ ] Full test coverage: matching engine, money handling, API integration tests.
-- [ ] Consistent error envelope + validation across all handlers.
-- [ ] Pagination everywhere; verify indexes against query plans.
-- [ ] CI (build + lint + test) via GitHub Actions.
-- [ ] Structured logging with request ids across middleware.
-- [ ] Complete `.env.example`; verify quickstart end-to-end.
+- [x] Full test coverage: matching engine, money handling, API integration tests.
+- [x] Consistent error envelope + validation across all handlers.
+- [x] Pagination everywhere; verify indexes against query plans.
+- [x] CI (build + lint + test) via GitHub Actions.
+- [x] Structured logging with request ids across middleware.
+- [x] Complete `.env.example`; verify quickstart end-to-end.
 
 ## Acceptance criteria
 

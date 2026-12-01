@@ -74,8 +74,15 @@ func Load() (Config, error) {
 		ShutdownTimeout:     10 * time.Second,
 	}
 
-	if _, err := strconv.Atoi(cfg.Port); err != nil {
-		return Config{}, fmt.Errorf("PORT must be a number, got %q", cfg.Port)
+	portNum, err := strconv.Atoi(cfg.Port)
+	if err != nil || portNum < 1 || portNum > 65535 {
+		return Config{}, fmt.Errorf("PORT must be a number between 1 and 65535, got %q", cfg.Port)
+	}
+
+	switch cfg.OpenFinanceProvider {
+	case "malvo", "mock":
+	default:
+		return Config{}, fmt.Errorf("OPENFINANCE_PROVIDER must be malvo or mock, got %q", cfg.OpenFinanceProvider)
 	}
 
 	switch cfg.Env {

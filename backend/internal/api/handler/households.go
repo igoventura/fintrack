@@ -70,14 +70,7 @@ func ListHouseholds(households HouseholdStore) gin.HandlerFunc {
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{
-			"data": list,
-			"meta": gin.H{
-				"limit":  limit,
-				"offset": offset,
-				"total":  total,
-			},
-		})
+		response.List(c, list, limit, offset, total)
 	}
 }
 
@@ -241,14 +234,7 @@ func ListHouseholdMembers(households HouseholdStore) gin.HandlerFunc {
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{
-			"data": list,
-			"meta": gin.H{
-				"limit":  limit,
-				"offset": offset,
-				"total":  total,
-			},
-		})
+		response.List(c, list, limit, offset, total)
 	}
 }
 

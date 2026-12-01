@@ -45,6 +45,9 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 // Close releases the connection pool.
 func (s *Store) Close() { s.pool.Close() }
 
+// Pool returns the underlying pgx connection pool.
+func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+
 // Migrate applies the embedded goose migrations. It is safe to call on every
 // startup: goose records applied versions in its own table.
 func (s *Store) Migrate(ctx context.Context, fsys fs.FS) error {

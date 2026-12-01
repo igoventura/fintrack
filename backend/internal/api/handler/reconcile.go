@@ -38,7 +38,7 @@ func ListUnmatched(st ReconcileStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 		scope, ok := resolveListScope(c, user, members)
@@ -58,10 +58,7 @@ func ListUnmatched(st ReconcileStore, members MembershipStore) gin.HandlerFunc {
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{
-			"data": items,
-			"meta": gin.H{"limit": limit, "offset": offset, "total": total},
-		})
+		response.List(c, items, limit, offset, total)
 	}
 }
 
@@ -79,7 +76,7 @@ func listMatchesWithStatus(st ReconcileStore, members MembershipStore, fixedStat
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 		scope, ok := resolveListScope(c, user, members)
@@ -111,10 +108,7 @@ func listMatchesWithStatus(st ReconcileStore, members MembershipStore, fixedStat
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{
-			"data": items,
-			"meta": gin.H{"limit": limit, "offset": offset, "total": total},
-		})
+		response.List(c, items, limit, offset, total)
 	}
 }
 
@@ -131,7 +125,7 @@ func MatchReconciliation(st ReconcileStore, members MembershipStore) gin.Handler
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 
@@ -257,7 +251,7 @@ func IgnoreReconciliation(st ReconcileStore, members MembershipStore) gin.Handle
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 
@@ -309,7 +303,7 @@ func UnignoreReconciliation(st ReconcileStore, members MembershipStore) gin.Hand
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 

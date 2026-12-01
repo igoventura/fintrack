@@ -274,3 +274,66 @@ func TestUnconfiguredReturnsErrNotConfigured(t *testing.T) {
 		t.Fatalf("expected ErrNotConfigured, got %v", err)
 	}
 }
+
+func TestMoneyConversionRoundingAndSignNormalization(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/auth":
+			_, _ = w.Write([]byte(`{"apiKey":"k"}`))
+		case r.URL.Path == "/v2/transactions" && r.URL.Query().Get("accountId") == "bank-1":
+			// Classic binary float traps: 19.99, 0.29, -100.10, 0.005, -0.005, large amount.
+			_, _ = w.Write([]byte(`{
+				"results": [
+					{"id":"m1","description":"19.99","currencyCode":"BRL","amount":-19.99,"date":"2026-11-10T10:00:00Z","status":"POSTED"},
+					{"id":"m2","description":"0.29","currencyCode":"USD","amount":0.29,"date":"2026-11-10T10:00:00Z","status":"POSTED"},
+					{"id":"m3","description":"-100.10","currencyCode":"BRL","amount":-100.10,"date":"2026-11-10T10:00:00Z","status":"POSTED"},
+					{"id":"m4","description":"half cent pos","currencyCode":"BRL","amount":1.005,"date":"2026-11-10T10:00:00Z","status":"POSTED"},
+					{"id":"m5","description":"half cent neg","currencyCode":"BRL","amount":-1.005,"date":"2026-11-10T10:00:00Z","status":"POSTED"},
+					{"id":"m6","description":"large","currencyCode":"BRL","amount":98765432.10,"date":"2026-11-10T10:00:00Z","status":"POSTED"}
+				]
+			}`))
+		case r.URL.Path == "/v2/transactions" && r.URL.Query().Get("accountId") == "cc-1":
+			// Credit card: upstream positive = purchase (negated to expense); upstream negative = payment/refund (negated to positive income).
+			_, _ = w.Write([]byte(`{
+				"results": [
+					{"id":"c1","description":"Card purchase","currencyCode":"BRL","amount":19.99,"date":"2026-11-10T10:00:00Z","status":"POSTED"},
+					{"id":"c2","description":"Card refund","currencyCode":"BRL","amount":-19.99,"date":"2026-11-10T10:00:00Z","status":"POSTED"}
+				]
+			}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client := malvo.New(malvo.Config{
+		BaseURL:      srv.URL,
+		ClientID:     "cid",
+		ClientSecret: "csec",
+		HTTPClient:   srv.Client(),
+		Now:          func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) },
+	})
+
+	bankTxs, err := client.ListTransactions(context.Background(), "bank-1", "checking")
+	if err != nil {
+		t.Fatalf("ListTransactions bank: %v", err)
+	}
+	wantBank := []int64{-1999, 29, -10010, 101, -101, 9876543210}
+	if len(bankTxs) != len(wantBank) {
+		t.Fatalf("expected %d bank txs, got %d", len(wantBank), len(bankTxs))
+	}
+	for i, want := range wantBank {
+		if bankTxs[i].Amount != want {
+			t.Fatalf("bank tx[%d] (%s): got %d, want %d", i, bankTxs[i].ExternalID, bankTxs[i].Amount, want)
+		}
+	}
+
+	ccTxs, err := client.ListTransactions(context.Background(), "cc-1", "credit_card")
+	if err != nil {
+		t.Fatalf("ListTransactions cc: %v", err)
+	}
+	if len(ccTxs) != 2 || ccTxs[0].Amount != -1999 || ccTxs[0].Type != "expense" || ccTxs[1].Amount != 1999 || ccTxs[1].Type != "income" {
+		t.Fatalf("unexpected credit card sign normalization: %+v", ccTxs)
+	}
+}

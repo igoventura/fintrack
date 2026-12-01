@@ -21,7 +21,7 @@ func ListInvestments(st InvestmentStore, members MembershipStore) gin.HandlerFun
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 
@@ -43,13 +43,6 @@ func ListInvestments(st InvestmentStore, members MembershipStore) gin.HandlerFun
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{
-			"data": investments,
-			"meta": gin.H{
-				"limit":  limit,
-				"offset": offset,
-				"total":  total,
-			},
-		})
+		response.List(c, investments, limit, offset, total)
 	}
 }

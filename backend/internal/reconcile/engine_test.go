@@ -199,3 +199,55 @@ func TestEngine_ManualCandidateMatchedOnlyOncePerRun(t *testing.T) {
 		t.Fatalf("expected 1 matched and 1 unmatched, got %+v", res)
 	}
 }
+
+func TestEngine_SignMismatchAndEmptyDescriptionsNeverMatch(t *testing.T) {
+	st := newFakeEngineStore(
+		[]store.Transaction{
+			// Opposite sign of manual tx (+5000 vs -5000): must never match.
+			{ID: "s-sign", AccountID: "a1", Amount: 5000, Date: "2026-11-10", Description: strPtr("Refund"), Type: "income", Status: "posted", Source: "synced"},
+			// Same amount, 15 days apart, both descriptions empty: must remain unmatched (no description suggestion).
+			{ID: "s-empty", AccountID: "a1", Amount: -8000, Date: "2026-11-25", Description: strPtr("   "), Type: "expense", Status: "posted", Source: "synced"},
+		},
+		[]store.Transaction{
+			{ID: "m-sign", AccountID: "a1", Amount: -5000, Date: "2026-11-10", Description: strPtr("Refund"), Type: "expense", Status: "posted", Source: "manual"},
+			{ID: "m-empty", AccountID: "a1", Amount: -8000, Date: "2026-11-10", Description: nil, Type: "expense", Status: "posted", Source: "manual"},
+		},
+	)
+
+	res, err := reconcile.NewEngine(st, reconcile.Config{}).RunAccount(context.Background(), "a1")
+	if err != nil {
+		t.Fatalf("RunAccount: %v", err)
+	}
+	if res.Matched != 0 || res.Suggested != 0 || res.Unmatched != 2 {
+		t.Fatalf("expected 0 matched, 0 suggested, 2 unmatched, got %+v", res)
+	}
+}
+
+func TestEngine_SymmetricNegativeDateWindowAndPunctuationNormalization(t *testing.T) {
+	st := newFakeEngineStore(
+		[]store.Transaction{
+			// Synced date is 3 days BEFORE manual date -> still within ±3d window.
+			{ID: "s-before", AccountID: "a1", Amount: -1999, Date: "2026-11-07", Description: strPtr("Netflix.com"), Type: "expense", Status: "posted", Source: "synced"},
+			// 12 days apart, punctuation/case differences -> description suggestion.
+			{ID: "s-punct", AccountID: "a1", Amount: -4590, Date: "2026-11-22", Description: strPtr("IFOOD *RESTAURANTE - SP"), Type: "expense", Status: "posted", Source: "synced"},
+		},
+		[]store.Transaction{
+			{ID: "m-before", AccountID: "a1", Amount: -1999, Date: "2026-11-10", Description: strPtr("Streaming"), Type: "expense", Status: "posted", Source: "manual"},
+			{ID: "m-punct", AccountID: "a1", Amount: -4590, Date: "2026-11-10", Description: strPtr("iFood Restaurante SP"), Type: "expense", Status: "posted", Source: "manual"},
+		},
+	)
+
+	res, err := reconcile.NewEngine(st, reconcile.Config{}).RunAccount(context.Background(), "a1")
+	if err != nil {
+		t.Fatalf("RunAccount: %v", err)
+	}
+	if res.Matched != 1 || res.Suggested != 1 || res.Unmatched != 0 {
+		t.Fatalf("expected 1 matched, 1 suggested, 0 unmatched, got %+v", res)
+	}
+	if st.matched[0].SyncedTransactionID != "s-before" || *st.matched[0].ManualTransactionID != "m-before" {
+		t.Fatalf("unexpected match: %+v", st.matched[0])
+	}
+	if len(st.suggestions["s-punct"]) != 1 || st.suggestions["s-punct"][0].ManualTransactionID != "m-punct" {
+		t.Fatalf("unexpected suggestion: %+v", st.suggestions["s-punct"])
+	}
+}

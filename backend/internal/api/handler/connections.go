@@ -43,7 +43,7 @@ func CreateConnectToken(syncer ConnectionSyncer) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 
@@ -68,7 +68,7 @@ func ListConnections(st ConnectionStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 
@@ -85,14 +85,7 @@ func ListConnections(st ConnectionStore) gin.HandlerFunc {
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{
-			"data": conns,
-			"meta": gin.H{
-				"limit":  limit,
-				"offset": offset,
-				"total":  total,
-			},
-		})
+		response.List(c, conns, limit, offset, total)
 	}
 }
 
@@ -102,7 +95,7 @@ func CreateConnection(st ConnectionStore, members MembershipStore, syncer Connec
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 
@@ -161,7 +154,7 @@ func SyncConnection(st ConnectionStore, syncer ConnectionSyncer) gin.HandlerFunc
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 
@@ -213,7 +206,7 @@ func DisconnectConnection(st ConnectionStore, syncer ConnectionSyncer) gin.Handl
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
-			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "missing user context")
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
 

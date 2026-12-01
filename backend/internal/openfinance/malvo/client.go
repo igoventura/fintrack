@@ -13,7 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
+	"math/big"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -418,13 +418,13 @@ type malvoItem struct {
 }
 
 type malvoCreditData struct {
-	Brand                *string  `json:"brand"`
-	Level                *string  `json:"level"`
-	CreditLimit          *float64 `json:"creditLimit"`
-	AvailableCreditLimit *float64 `json:"availableCreditLimit"`
-	BalanceDueDate       *string  `json:"balanceDueDate"`
-	BalanceCloseDate     *string  `json:"balanceCloseDate"`
-	MinimumPayment       *float64 `json:"minimumPayment"`
+	Brand                *string      `json:"brand"`
+	Level                *string      `json:"level"`
+	CreditLimit          *json.Number `json:"creditLimit"`
+	AvailableCreditLimit *json.Number `json:"availableCreditLimit"`
+	BalanceDueDate       *string      `json:"balanceDueDate"`
+	BalanceCloseDate     *string      `json:"balanceCloseDate"`
+	MinimumPayment       *json.Number `json:"minimumPayment"`
 }
 
 type malvoAccount struct {
@@ -433,25 +433,25 @@ type malvoAccount struct {
 	Subtype      string           `json:"subtype"`
 	Name         string           `json:"name"`
 	Number       *string          `json:"number"`
-	Balance      float64          `json:"balance"`
+	Balance      json.Number      `json:"balance"`
 	CurrencyCode string           `json:"currencyCode"`
 	BankData     *struct{}        `json:"bankData"`
 	CreditData   *malvoCreditData `json:"creditData"`
 }
 
 type malvoCreditCardMetadata struct {
-	InstallmentNumber *int     `json:"installmentNumber"`
-	TotalInstallments *int     `json:"totalInstallments"`
-	TotalAmount       *float64 `json:"totalAmount"`
-	BillID            *string  `json:"billId"`
-	PurchaseDate      *string  `json:"purchaseDate"`
+	InstallmentNumber *int         `json:"installmentNumber"`
+	TotalInstallments *int         `json:"totalInstallments"`
+	TotalAmount       *json.Number `json:"totalAmount"`
+	BillID            *string      `json:"billId"`
+	PurchaseDate      *string      `json:"purchaseDate"`
 }
 
 type malvoTransaction struct {
 	ID                 string                   `json:"id"`
 	Description        *string                  `json:"description"`
 	CurrencyCode       string                   `json:"currencyCode"`
-	Amount             float64                  `json:"amount"`
+	Amount             json.Number              `json:"amount"`
 	Date               string                   `json:"date"`
 	Status             string                   `json:"status"`
 	CreditCardMetadata *malvoCreditCardMetadata `json:"creditCardMetadata"`
@@ -468,11 +468,11 @@ type malvoInvestment struct {
 	Institution *struct {
 		Name string `json:"name"`
 	} `json:"institution"`
-	Quantity     *float64 `json:"quantity"`
-	Amount       float64  `json:"amount"`
-	Balance      float64  `json:"balance"`
-	CurrencyCode string   `json:"currencyCode"`
-	Status       string   `json:"status"`
+	Quantity     *float64    `json:"quantity"`
+	Amount       json.Number `json:"amount"`
+	Balance      json.Number `json:"balance"`
+	CurrencyCode string      `json:"currencyCode"`
+	Status       string      `json:"status"`
 }
 
 // --- Mapping helpers --------------------------------------------------------
@@ -660,12 +660,35 @@ func mapInvestment(inv malvoInvestment) openfinance.Investment {
 	}
 }
 
-func toMinorUnits(v float64) int64 {
-	return int64(math.Round(v * 100))
+// toMinorUnits converts a decimal JSON number into integer minor units (cents)
+// using exact rational arithmetic with half-away-from-zero rounding so binary
+// floating-point representation errors (e.g. 1.005 * 100 = 100.49999999999999)
+// never occur.
+func toMinorUnits(v json.Number) int64 {
+	s := strings.TrimSpace(string(v))
+	if s == "" {
+		return 0
+	}
+	r, ok := new(big.Rat).SetString(s)
+	if !ok {
+		return 0
+	}
+	r.Mul(r, big.NewRat(100, 1))
+	num, den := r.Num(), r.Denom()
+	q, rem := new(big.Int).QuoRem(num, den, new(big.Int))
+	absRem2 := new(big.Int).Mul(new(big.Int).Abs(rem), big.NewInt(2))
+	if absRem2.Cmp(den) >= 0 {
+		if num.Sign() < 0 {
+			q.Sub(q, big.NewInt(1))
+		} else {
+			q.Add(q, big.NewInt(1))
+		}
+	}
+	return q.Int64()
 }
 
-func toMinorUnitsPtr(v *float64) *int64 {
-	if v == nil {
+func toMinorUnitsPtr(v *json.Number) *int64 {
+	if v == nil || strings.TrimSpace(string(*v)) == "" {
 		return nil
 	}
 	n := toMinorUnits(*v)

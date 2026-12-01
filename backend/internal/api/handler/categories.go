@@ -57,14 +57,7 @@ func ListCategories(categories CategoryStore, members MembershipStore) gin.Handl
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{
-			"data": list,
-			"meta": gin.H{
-				"limit":  limit,
-				"offset": offset,
-				"total":  total,
-			},
-		})
+		response.List(c, list, limit, offset, total)
 	}
 }
 

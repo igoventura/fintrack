@@ -95,14 +95,7 @@ func ListTransactions(transactions TransactionStore, members MembershipStore) gi
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{
-			"data": list,
-			"meta": gin.H{
-				"limit":  query.Limit,
-				"offset": query.Offset,
-				"total":  total,
-			},
-		})
+		response.List(c, list, query.Limit, query.Offset, total)
 	}
 }
 

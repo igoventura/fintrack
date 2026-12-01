@@ -5,12 +5,22 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/igoventura/fintrack/backend/internal/logging"
 )
 
-// AccessLog writes one structured log record per request.
+// AccessLog attaches a request-scoped logger (carrying request_id) to the
+// request context and writes one structured log record per request.
 func AccessLog(logger *slog.Logger) gin.HandlerFunc {
+	if logger == nil {
+		logger = slog.Default()
+	}
 	return func(c *gin.Context) {
 		start := time.Now()
+		reqID := RequestIDFrom(c)
+		reqLogger := logger.With(slog.String("request_id", reqID))
+		c.Request = c.Request.WithContext(logging.WithLogger(c.Request.Context(), reqLogger))
+
 		c.Next()
 
 		attrs := []any{
@@ -18,7 +28,7 @@ func AccessLog(logger *slog.Logger) gin.HandlerFunc {
 			slog.String("path", c.Request.URL.Path),
 			slog.Int("status", c.Writer.Status()),
 			slog.Duration("duration", time.Since(start)),
-			slog.String("request_id", RequestIDFrom(c)),
+			slog.String("request_id", reqID),
 			slog.String("ip", c.ClientIP()),
 		}
 		if uid := UserIDFrom(c); uid != "" {
