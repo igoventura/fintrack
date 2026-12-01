@@ -66,9 +66,14 @@ POST   /api/v1/categories
 PATCH  /api/v1/categories/:id
 DELETE /api/v1/categories/:id
 
+GET    /api/v1/households
 POST   /api/v1/households
 GET    /api/v1/households/:id
+PATCH  /api/v1/households/:id
+DELETE /api/v1/households/:id
+GET    /api/v1/households/:id/members
 POST   /api/v1/households/:id/members
+PATCH  /api/v1/households/:id/members/:userId
 DELETE /api/v1/households/:id/members/:userId
 
 GET    /api/v1/reconcile/unmatched
@@ -240,11 +245,22 @@ POST   /api/v1/reconcile/unignore
 ### Household & Membership
 
 ```json
-{ "id": "uuid", "name": "Casa" }
-{ "householdId": "uuid", "userId": "uuid", "role": "owner" }
+{ "id": "uuid", "name": "Casa", "createdBy": "uuid", "role": "owner" }
+{
+  "householdId": "uuid",
+  "userId": "uuid",
+  "role": "owner",
+  "user": { "id": "uuid", "email": "igo@example.com", "displayName": "Igo" }
+}
 ```
 
-- `role`: `owner` | `admin` | `member`.
+- `role`: `owner` | `admin` | `member`. `Household.role` is the caller's role in that household.
+- `POST /api/v1/households/:id/members` direct-adds an existing user by `{ "email", "role"? }`
+  (`404` if the user has not signed in yet, `409` if already a member).
+- `PATCH /api/v1/households/:id/members/:userId` updates `{ "role" }`. Only an `owner` can assign,
+  change or remove the `owner` role; removing or demoting the last owner returns `409`.
+- `DELETE /api/v1/households/:id` is owner-only and returns `409` while active shared accounts
+  exist.
 
 ### Connection
 

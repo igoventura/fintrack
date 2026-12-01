@@ -1,6 +1,6 @@
 # Part 04 — Households & Sharing
 
-> Status: ⬜ not started · Depends on: 03
+> Status: ✅ done · Depends on: 03
 
 ## Start (kickoff)
 
@@ -49,12 +49,12 @@ Build and verify these against the mockup before marking the part done:
 
 ## Tasks
 
-- [ ] Migrations: `households`, `household_members` (and the deferred FK from
+- [x] Migrations: `households`, `household_members` (and the deferred FK from
       `accounts.owner_household_id` / `categories.owner_household_id`).
-- [ ] Backend: households CRUD; membership (direct-add by email, roles, remove).
-- [ ] Backend: authorization layer — resolve caller scopes; enforce read/write per role.
-- [ ] Backend: account/category ownership toggle (`user`/`household`).
-- [ ] Frontend: household management UI; account ownership selection (personal/shared).
+- [x] Backend: households CRUD; membership (direct-add by email, roles, remove).
+- [x] Backend: authorization layer — resolve caller scopes; enforce read/write per role.
+- [x] Backend: account/category ownership toggle (`user`/`household`).
+- [x] Frontend: household management UI; account ownership selection (personal/shared).
 
 ## Acceptance criteria
 

@@ -25,11 +25,11 @@ const (
 
 // AccountStore is the persistence surface the account handlers need.
 type AccountStore interface {
-	ListAccounts(ctx context.Context, userID string, limit, offset int) ([]store.Account, int64, error)
-	GetAccount(ctx context.Context, userID, id string) (store.Account, error)
-	CreateAccount(ctx context.Context, userID string, fields store.AccountFields) (store.Account, error)
-	UpdateAccount(ctx context.Context, userID, id string, fields store.AccountFields) (store.Account, error)
-	DeleteAccount(ctx context.Context, userID, id string) error
+	ListAccounts(ctx context.Context, scope store.OwnerScope, limit, offset int) ([]store.Account, int64, error)
+	GetAccount(ctx context.Context, id string) (store.Account, error)
+	CreateAccount(ctx context.Context, scope store.OwnerScope, fields store.AccountFields) (store.Account, error)
+	UpdateAccount(ctx context.Context, id string, scope store.OwnerScope, fields store.AccountFields) (store.Account, error)
+	DeleteAccount(ctx context.Context, id string) error
 }
 
 var (
@@ -46,14 +46,16 @@ var (
 // mean "required or defaulted"; optionalValue fields distinguish an omitted
 // key (leave unchanged on PATCH) from an explicit null (clear).
 type accountInput struct {
-	Name          *string               `json:"name"`
-	Type          *string               `json:"type"`
-	Currency      *string               `json:"currency"`
-	Institution   optionalValue[string] `json:"institution"`
-	AccountNumber optionalValue[string] `json:"accountNumber"`
-	CreditLimit   optionalValue[int64]  `json:"creditLimit"`
-	Balance       *int64                `json:"balance"`
-	OwnerType     *string               `json:"ownerType"`
+	Name             *string               `json:"name"`
+	Type             *string               `json:"type"`
+	Currency         *string               `json:"currency"`
+	Institution      optionalValue[string] `json:"institution"`
+	AccountNumber    optionalValue[string] `json:"accountNumber"`
+	CreditLimit      optionalValue[int64]  `json:"creditLimit"`
+	Balance          *int64                `json:"balance"`
+	OwnerType        *string               `json:"ownerType"`
+	OwnerUserID      optionalValue[string] `json:"ownerUserId"`
+	OwnerHouseholdID optionalValue[string] `json:"ownerHouseholdId"`
 }
 
 type optionalValue[T any] struct {
@@ -75,8 +77,8 @@ func (o *optionalValue[T]) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// ListAccounts handles GET /api/v1/accounts (personal scope only for now).
-func ListAccounts(accounts AccountStore) gin.HandlerFunc {
+// ListAccounts handles GET /api/v1/accounts (personal or household scope).
+func ListAccounts(accounts AccountStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -84,13 +86,8 @@ func ListAccounts(accounts AccountStore) gin.HandlerFunc {
 			return
 		}
 
-		if ownerType := c.DefaultQuery("ownerType", "user"); ownerType != "user" {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR",
-				"household scope is not available yet")
-			return
-		}
-		if ownerID := c.Query("ownerId"); ownerID != "" && ownerID != user.ID {
-			response.Error(c, http.StatusForbidden, "FORBIDDEN", "account scope not accessible")
+		scope, ok := resolveListScope(c, user, members)
+		if !ok {
 			return
 		}
 
@@ -100,7 +97,7 @@ func ListAccounts(accounts AccountStore) gin.HandlerFunc {
 			return
 		}
 
-		list, total, err := accounts.ListAccounts(c.Request.Context(), user.ID, limit, offset)
+		list, total, err := accounts.ListAccounts(c.Request.Context(), scope, limit, offset)
 		if err != nil {
 			accountStoreError(c, err, "failed to list accounts")
 			return
@@ -118,7 +115,7 @@ func ListAccounts(accounts AccountStore) gin.HandlerFunc {
 }
 
 // CreateAccount handles POST /api/v1/accounts.
-func CreateAccount(accounts AccountStore) gin.HandlerFunc {
+func CreateAccount(accounts AccountStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -132,9 +129,10 @@ func CreateAccount(accounts AccountStore) gin.HandlerFunc {
 			return
 		}
 
-		if in.OwnerType != nil && *in.OwnerType != "" && *in.OwnerType != "user" {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR",
-				"only personal accounts (ownerType=user) are supported yet")
+		scope, ok := resolveWriteOwner(
+			c, user, nil, in.OwnerType, in.OwnerUserID, in.OwnerHouseholdID, members,
+		)
+		if !ok {
 			return
 		}
 
@@ -144,7 +142,7 @@ func CreateAccount(accounts AccountStore) gin.HandlerFunc {
 			return
 		}
 
-		account, err := accounts.CreateAccount(c.Request.Context(), user.ID, fields)
+		account, err := accounts.CreateAccount(c.Request.Context(), scope, fields)
 		if err != nil {
 			accountStoreError(c, err, "failed to create account")
 			return
@@ -154,7 +152,7 @@ func CreateAccount(accounts AccountStore) gin.HandlerFunc {
 }
 
 // GetAccount handles GET /api/v1/accounts/:id.
-func GetAccount(accounts AccountStore) gin.HandlerFunc {
+func GetAccount(accounts AccountStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -167,9 +165,12 @@ func GetAccount(accounts AccountStore) gin.HandlerFunc {
 			return
 		}
 
-		account, err := accounts.GetAccount(c.Request.Context(), user.ID, id)
+		account, err := accounts.GetAccount(c.Request.Context(), id)
 		if err != nil {
 			accountStoreError(c, err, "failed to load account")
+			return
+		}
+		if !authorizeRead(c, user.ID, account.OwnerScope(), members, accountNotFound) {
 			return
 		}
 		c.JSON(http.StatusOK, account)
@@ -177,9 +178,9 @@ func GetAccount(accounts AccountStore) gin.HandlerFunc {
 }
 
 // UpdateAccount handles PATCH /api/v1/accounts/:id. The current row is loaded
-// first so omitted fields keep their value and ownership is checked before any
-// write.
-func UpdateAccount(accounts AccountStore) gin.HandlerFunc {
+// first so omitted fields keep their value and ownership/role authorization is
+// checked on both the current and destination owners before any write.
+func UpdateAccount(accounts AccountStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -198,15 +199,20 @@ func UpdateAccount(accounts AccountStore) gin.HandlerFunc {
 			return
 		}
 
-		if in.OwnerType != nil && *in.OwnerType != "" && *in.OwnerType != "user" {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR",
-				"only personal accounts (ownerType=user) are supported yet")
+		existing, err := accounts.GetAccount(c.Request.Context(), id)
+		if err != nil {
+			accountStoreError(c, err, "failed to load account")
+			return
+		}
+		existingScope := existing.OwnerScope()
+		if !authorizeManage(c, user.ID, existingScope, members, accountNotFound) {
 			return
 		}
 
-		existing, err := accounts.GetAccount(c.Request.Context(), user.ID, id)
-		if err != nil {
-			accountStoreError(c, err, "failed to load account")
+		targetScope, ok := resolveWriteOwner(
+			c, user, &existingScope, in.OwnerType, in.OwnerUserID, in.OwnerHouseholdID, members,
+		)
+		if !ok {
 			return
 		}
 
@@ -216,7 +222,7 @@ func UpdateAccount(accounts AccountStore) gin.HandlerFunc {
 			return
 		}
 
-		account, err := accounts.UpdateAccount(c.Request.Context(), user.ID, id, fields)
+		account, err := accounts.UpdateAccount(c.Request.Context(), id, targetScope, fields)
 		if err != nil {
 			accountStoreError(c, err, "failed to update account")
 			return
@@ -226,7 +232,7 @@ func UpdateAccount(accounts AccountStore) gin.HandlerFunc {
 }
 
 // DeleteAccount handles DELETE /api/v1/accounts/:id (soft delete).
-func DeleteAccount(accounts AccountStore) gin.HandlerFunc {
+func DeleteAccount(accounts AccountStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -239,7 +245,16 @@ func DeleteAccount(accounts AccountStore) gin.HandlerFunc {
 			return
 		}
 
-		if err := accounts.DeleteAccount(c.Request.Context(), user.ID, id); err != nil {
+		existing, err := accounts.GetAccount(c.Request.Context(), id)
+		if err != nil {
+			accountStoreError(c, err, "failed to load account")
+			return
+		}
+		if !authorizeManage(c, user.ID, existing.OwnerScope(), members, accountNotFound) {
+			return
+		}
+
+		if err := accounts.DeleteAccount(c.Request.Context(), id); err != nil {
 			accountStoreError(c, err, "failed to delete account")
 			return
 		}

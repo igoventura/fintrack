@@ -178,17 +178,16 @@ func (r *transactionRow) transaction() Transaction {
 	return t
 }
 
-// ListTransactions returns one page of the caller's transactions plus the total
+// ListTransactions returns one page of transactions in scope plus the total
 // count. Filters are combined with AND; scheduled rows are excluded unless the
 // caller asked for a status or set IncludeScheduled.
-func (s *Store) ListTransactions(ctx context.Context, userID string, q TransactionQuery) ([]Transaction, int64, error) {
-	args := []any{userID}
-	where := []string{
-		"a.owner_type = 'user'",
-		"a.owner_user_id = $1",
-		"a.deleted_at IS NULL",
-		"t.deleted_at IS NULL",
+func (s *Store) ListTransactions(ctx context.Context, scope OwnerScope, q TransactionQuery) ([]Transaction, int64, error) {
+	args := []any{scope.OwnerID}
+	ownerWhere := []string{"a.owner_type = 'user'", "a.owner_user_id = $1"}
+	if scope.OwnerType == OwnerTypeHousehold {
+		ownerWhere = []string{"a.owner_type = 'household'", "a.owner_household_id = $1"}
 	}
+	where := append(ownerWhere, "a.deleted_at IS NULL", "t.deleted_at IS NULL")
 
 	if q.AccountID != "" {
 		args = append(args, q.AccountID)
@@ -254,24 +253,30 @@ func (s *Store) ListTransactions(ctx context.Context, userID string, q Transacti
 	return list, total, nil
 }
 
-// GetTransaction returns one of the caller's transactions.
-func (s *Store) GetTransaction(ctx context.Context, userID, id string) (Transaction, error) {
-	query := `SELECT ` + transactionColumns + `
+// GetTransaction returns an active transaction by id along with its account's
+// owner scope. Callers must authorize access against the returned OwnerScope.
+func (s *Store) GetTransaction(ctx context.Context, id string) (Transaction, OwnerScope, error) {
+	query := `SELECT ` + transactionColumns + `, a.owner_type, a.owner_user_id, a.owner_household_id
 		FROM transactions t
 		JOIN accounts a ON a.id = t.account_id
-		WHERE t.id = $1 AND t.deleted_at IS NULL
-		  AND a.owner_type = 'user' AND a.owner_user_id = $2
-		  AND a.deleted_at IS NULL`
+		WHERE t.id = $1 AND t.deleted_at IS NULL AND a.deleted_at IS NULL`
 
-	var row transactionRow
-	err := s.pool.QueryRow(ctx, query, id, userID).Scan(row.dests()...)
+	var (
+		row              transactionRow
+		ownerType        string
+		ownerUserID      sql.NullString
+		ownerHouseholdID sql.NullString
+	)
+	dests := append(row.dests(), &ownerType, &ownerUserID, &ownerHouseholdID)
+	err := s.pool.QueryRow(ctx, query, id).Scan(dests...)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Transaction{}, ErrTransactionNotFound
+		return Transaction{}, OwnerScope{}, ErrTransactionNotFound
 	}
 	if err != nil {
-		return Transaction{}, fmt.Errorf("get transaction: %w", err)
+		return Transaction{}, OwnerScope{}, fmt.Errorf("get transaction: %w", err)
 	}
-	return row.transaction(), nil
+	scope := ScopeFromColumns(ownerType, stringPtr(ownerUserID), stringPtr(ownerHouseholdID))
+	return row.transaction(), scope, nil
 }
 
 // CreateTransaction inserts a manual transaction and returns its API shape.
@@ -291,39 +296,32 @@ func (s *Store) CreateTransaction(ctx context.Context, userID string, f Transact
 	if err != nil {
 		return Transaction{}, fmt.Errorf("create transaction: %w", err)
 	}
-	return s.GetTransaction(ctx, userID, id)
+	tx, _, err := s.GetTransaction(ctx, id)
+	return tx, err
 }
 
-// UpdateTransaction replaces the writable columns of one of the caller's
-// transactions. Moving it to another account is allowed only when that account
-// is also the caller's. posted_at follows the status.
-func (s *Store) UpdateTransaction(ctx context.Context, userID, id string, f TransactionFields) (Transaction, error) {
+// UpdateTransaction replaces the writable columns of a transaction. Callers
+// must verify authorization on both the existing and destination accounts.
+func (s *Store) UpdateTransaction(ctx context.Context, id string, f TransactionFields) (Transaction, error) {
 	const query = `UPDATE transactions SET
-			account_id   = $3,
-			amount       = $4,
-			currency     = $5,
-			date         = $6::date,
-			description  = $7,
-			category_id  = $8,
-			type         = $9,
-			status       = $10,
-			note         = $11,
-			tags         = $12,
-			posted_at    = CASE WHEN $10::text = 'posted' THEN COALESCE(posted_at, now()) ELSE NULL END,
+			account_id   = $2,
+			amount       = $3,
+			currency     = $4,
+			date         = $5::date,
+			description  = $6,
+			category_id  = $7,
+			type         = $8,
+			status       = $9,
+			note         = $10,
+			tags         = $11,
+			posted_at    = CASE WHEN $9::text = 'posted' THEN COALESCE(posted_at, now()) ELSE NULL END,
 			updated_at   = now()
 		WHERE id = $1 AND deleted_at IS NULL
-		  AND account_id IN (
-			SELECT id FROM accounts
-			WHERE owner_type = 'user' AND owner_user_id = $2 AND deleted_at IS NULL)
-		  AND EXISTS (
-			SELECT 1 FROM accounts
-			WHERE id = $3 AND owner_type = 'user' AND owner_user_id = $2
-			  AND deleted_at IS NULL)
 		RETURNING id`
 
 	var updatedID string
 	err := s.pool.QueryRow(ctx, query,
-		id, userID, f.AccountID, f.Amount, f.Currency, f.Date, f.Description,
+		id, f.AccountID, f.Amount, f.Currency, f.Date, f.Description,
 		f.CategoryID, f.Type, f.Status, f.Note, tagsArg(f.Tags),
 	).Scan(&updatedID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -332,12 +330,13 @@ func (s *Store) UpdateTransaction(ctx context.Context, userID, id string, f Tran
 	if err != nil {
 		return Transaction{}, fmt.Errorf("update transaction: %w", err)
 	}
-	return s.GetTransaction(ctx, userID, updatedID)
+	tx, _, err := s.GetTransaction(ctx, updatedID)
+	return tx, err
 }
 
 // DeleteTransaction soft deletes a transaction. When the row is one leg of a
 // transfer, both legs and the transfer row are removed so the invariant holds.
-func (s *Store) DeleteTransaction(ctx context.Context, userID, id string) error {
+func (s *Store) DeleteTransaction(ctx context.Context, id string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin delete transaction: %w", err)
@@ -350,10 +349,8 @@ func (s *Store) DeleteTransaction(ctx context.Context, userID, id string) error 
 				WHERE tr.source_transaction_id = t.id OR tr.target_transaction_id = t.id)
 		FROM transactions t
 		JOIN accounts a ON a.id = t.account_id
-		WHERE t.id = $1 AND t.deleted_at IS NULL
-		  AND a.owner_type = 'user' AND a.owner_user_id = $2
-		  AND a.deleted_at IS NULL
-		FOR UPDATE OF t`, id, userID).Scan(&transferID)
+		WHERE t.id = $1 AND t.deleted_at IS NULL AND a.deleted_at IS NULL
+		FOR UPDATE OF t`, id).Scan(&transferID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrTransactionNotFound
 	}
@@ -420,9 +417,40 @@ func (s *Store) CreateTransfer(ctx context.Context, userID string, f TransferFie
 	}, nil
 }
 
-// DeleteTransfer removes both legs and the transfer row atomically. The transfer
-// must be reachable from the caller's accounts.
-func (s *Store) DeleteTransfer(ctx context.Context, userID, id string) error {
+// GetTransferOwners returns the owner scopes of both accounts linked by a
+// transfer so callers can authorize deletion.
+func (s *Store) GetTransferOwners(ctx context.Context, id string) ([]OwnerScope, error) {
+	var (
+		saType, taType      string
+		saUser, saHousehold sql.NullString
+		taUser, taHousehold sql.NullString
+	)
+	err := s.pool.QueryRow(ctx, `SELECT
+			sa.owner_type, sa.owner_user_id, sa.owner_household_id,
+			ta.owner_type, ta.owner_user_id, ta.owner_household_id
+		FROM transfers tr
+		JOIN transactions st ON st.id = tr.source_transaction_id AND st.deleted_at IS NULL
+		JOIN accounts sa ON sa.id = st.account_id AND sa.deleted_at IS NULL
+		JOIN transactions tt ON tt.id = tr.target_transaction_id AND tt.deleted_at IS NULL
+		JOIN accounts ta ON ta.id = tt.account_id AND ta.deleted_at IS NULL
+		WHERE tr.id = $1`, id).Scan(
+		&saType, &saUser, &saHousehold,
+		&taType, &taUser, &taHousehold,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrTransferNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load transfer owners: %w", err)
+	}
+	return []OwnerScope{
+		ScopeFromColumns(saType, stringPtr(saUser), stringPtr(saHousehold)),
+		ScopeFromColumns(taType, stringPtr(taUser), stringPtr(taHousehold)),
+	}, nil
+}
+
+// DeleteTransfer removes both legs and the transfer row atomically.
+func (s *Store) DeleteTransfer(ctx context.Context, id string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin delete transfer: %w", err)
@@ -432,14 +460,8 @@ func (s *Store) DeleteTransfer(ctx context.Context, userID, id string) error {
 	var transferID string
 	err = tx.QueryRow(ctx, `SELECT tr.id
 		FROM transfers tr
-		JOIN transactions st ON st.id = tr.source_transaction_id
-		JOIN accounts sa ON sa.id = st.account_id
-		JOIN transactions tt ON tt.id = tr.target_transaction_id
-		JOIN accounts ta ON ta.id = tt.account_id
 		WHERE tr.id = $1
-		  AND sa.owner_type = 'user' AND sa.owner_user_id = $2 AND sa.deleted_at IS NULL
-		  AND ta.owner_type = 'user' AND ta.owner_user_id = $2 AND ta.deleted_at IS NULL
-		FOR UPDATE OF tr`, id, userID).Scan(&transferID)
+		FOR UPDATE OF tr`, id).Scan(&transferID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrTransferNotFound
 	}

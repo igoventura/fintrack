@@ -148,16 +148,26 @@ func (r *accountRow) account() Account {
 	return account
 }
 
-// ListAccounts returns the caller's personal accounts, newest first, plus the
-// total count for pagination.
-func (s *Store) ListAccounts(ctx context.Context, userID string, limit, offset int) ([]Account, int64, error) {
+// OwnerScope returns the account's user or household owner scope.
+func (a Account) OwnerScope() OwnerScope {
+	return ScopeFromColumns(a.OwnerType, a.OwnerUserID, a.OwnerHouseholdID)
+}
+
+// ListAccounts returns accounts in the given owner scope, newest first, plus
+// the total count for pagination.
+func (s *Store) ListAccounts(ctx context.Context, scope OwnerScope, limit, offset int) ([]Account, int64, error) {
+	ownerClause := "owner_type = 'user' AND owner_user_id = $1"
+	if scope.OwnerType == OwnerTypeHousehold {
+		ownerClause = "owner_type = 'household' AND owner_household_id = $1"
+	}
+
 	query := `SELECT ` + accountColumns + `, count(*) OVER()
 		FROM accounts
-		WHERE owner_type = 'user' AND owner_user_id = $1 AND deleted_at IS NULL
+		WHERE ` + ownerClause + ` AND deleted_at IS NULL
 		ORDER BY created_at DESC, id DESC
 		LIMIT $2 OFFSET $3`
 
-	rows, err := s.pool.Query(ctx, query, userID, limit, offset)
+	rows, err := s.pool.Query(ctx, query, scope.OwnerID, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list accounts: %w", err)
 	}
@@ -181,15 +191,15 @@ func (s *Store) ListAccounts(ctx context.Context, userID string, limit, offset i
 	return accounts, total, nil
 }
 
-// GetAccount returns one of the caller's personal accounts.
-func (s *Store) GetAccount(ctx context.Context, userID, id string) (Account, error) {
+// GetAccount returns an active (non-deleted) account by id. Callers must check
+// authorization against the returned account's OwnerScope.
+func (s *Store) GetAccount(ctx context.Context, id string) (Account, error) {
 	query := `SELECT ` + accountColumns + `
 		FROM accounts
-		WHERE id = $1 AND owner_type = 'user' AND owner_user_id = $2
-		  AND deleted_at IS NULL`
+		WHERE id = $1 AND deleted_at IS NULL`
 
 	var row accountRow
-	err := s.pool.QueryRow(ctx, query, id, userID).Scan(row.dests()...)
+	err := s.pool.QueryRow(ctx, query, id).Scan(row.dests()...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrAccountNotFound
 	}
@@ -199,18 +209,19 @@ func (s *Store) GetAccount(ctx context.Context, userID, id string) (Account, err
 	return row.account(), nil
 }
 
-// CreateAccount inserts a manual, personal account owned by userID.
-func (s *Store) CreateAccount(ctx context.Context, userID string, f AccountFields) (Account, error) {
+// CreateAccount inserts a manual account owned by scope.
+func (s *Store) CreateAccount(ctx context.Context, scope OwnerScope, f AccountFields) (Account, error) {
+	ownerType, ownerUserID, ownerHouseholdID := scope.OwnerColumns()
 	query := `INSERT INTO accounts
 		(name, type, currency, institution, account_number, credit_limit, balance,
-		 owner_type, owner_user_id, source, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'user', $8, 'manual', 'active')
+		 owner_type, owner_user_id, owner_household_id, source, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', 'active')
 		RETURNING ` + accountColumns
 
 	var row accountRow
 	err := s.pool.QueryRow(ctx, query,
 		f.Name, f.Type, f.Currency, f.Institution, f.AccountNumber,
-		creditLimitArg(f), f.Balance, userID,
+		creditLimitArg(f), f.Balance, ownerType, ownerUserID, ownerHouseholdID,
 	).Scan(row.dests()...)
 	if err != nil {
 		return Account{}, fmt.Errorf("create account: %w", err)
@@ -218,33 +229,36 @@ func (s *Store) CreateAccount(ctx context.Context, userID string, f AccountField
 	return row.account(), nil
 }
 
-// UpdateAccount replaces the editable fields of one of the caller's personal
-// accounts. Credit-data columns are read-only and cleared if the type changes
-// away from credit_card.
-func (s *Store) UpdateAccount(ctx context.Context, userID, id string, f AccountFields) (Account, error) {
+// UpdateAccount replaces the editable fields and owner of an account.
+// Credit-data columns are read-only and cleared if the type changes away from
+// credit_card.
+func (s *Store) UpdateAccount(ctx context.Context, id string, scope OwnerScope, f AccountFields) (Account, error) {
+	ownerType, ownerUserID, ownerHouseholdID := scope.OwnerColumns()
 	query := `UPDATE accounts SET
-			name             = $3,
-			type             = $4,
-			currency         = $5,
-			institution      = $6,
-			account_number   = $7,
-			credit_limit     = CASE WHEN $4 = 'credit_card' THEN $8::bigint ELSE NULL END,
-			credit_brand     = CASE WHEN $4 = 'credit_card' THEN credit_brand ELSE NULL END,
-			credit_level     = CASE WHEN $4 = 'credit_card' THEN credit_level ELSE NULL END,
-			available_credit_limit = CASE WHEN $4 = 'credit_card' THEN available_credit_limit ELSE NULL END,
-			balance_due_date = CASE WHEN $4 = 'credit_card' THEN balance_due_date ELSE NULL END,
-			balance_close_date = CASE WHEN $4 = 'credit_card' THEN balance_close_date ELSE NULL END,
-			minimum_payment  = CASE WHEN $4 = 'credit_card' THEN minimum_payment ELSE NULL END,
-			balance          = $9,
-			updated_at       = now()
-		WHERE id = $1 AND owner_type = 'user' AND owner_user_id = $2
-		  AND deleted_at IS NULL
+			name               = $2,
+			type               = $3,
+			currency           = $4,
+			institution        = $5,
+			account_number     = $6,
+			credit_limit       = CASE WHEN $3 = 'credit_card' THEN $7::bigint ELSE NULL END,
+			credit_brand       = CASE WHEN $3 = 'credit_card' THEN credit_brand ELSE NULL END,
+			credit_level       = CASE WHEN $3 = 'credit_card' THEN credit_level ELSE NULL END,
+			available_credit_limit = CASE WHEN $3 = 'credit_card' THEN available_credit_limit ELSE NULL END,
+			balance_due_date   = CASE WHEN $3 = 'credit_card' THEN balance_due_date ELSE NULL END,
+			balance_close_date = CASE WHEN $3 = 'credit_card' THEN balance_close_date ELSE NULL END,
+			minimum_payment    = CASE WHEN $3 = 'credit_card' THEN minimum_payment ELSE NULL END,
+			balance            = $8,
+			owner_type         = $9,
+			owner_user_id      = $10,
+			owner_household_id = $11,
+			updated_at         = now()
+		WHERE id = $1 AND deleted_at IS NULL
 		RETURNING ` + accountColumns
 
 	var row accountRow
 	err := s.pool.QueryRow(ctx, query,
-		id, userID, f.Name, f.Type, f.Currency, f.Institution, f.AccountNumber,
-		creditLimitArg(f), f.Balance,
+		id, f.Name, f.Type, f.Currency, f.Institution, f.AccountNumber,
+		creditLimitArg(f), f.Balance, ownerType, ownerUserID, ownerHouseholdID,
 	).Scan(row.dests()...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrAccountNotFound
@@ -255,11 +269,10 @@ func (s *Store) UpdateAccount(ctx context.Context, userID, id string, f AccountF
 	return row.account(), nil
 }
 
-// DeleteAccount soft deletes one of the caller's personal accounts and cascades
-// to its transactions. When a cascaded transaction is one leg of a transfer,
-// the other leg is soft deleted and the transfer row is removed so a dangling
-// link cannot survive.
-func (s *Store) DeleteAccount(ctx context.Context, userID, id string) error {
+// DeleteAccount soft deletes an account and cascades to its transactions.
+// When a cascaded transaction is one leg of a transfer, the other leg is soft
+// deleted and the transfer row is removed so a dangling link cannot survive.
+func (s *Store) DeleteAccount(ctx context.Context, id string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin delete account: %w", err)
@@ -268,10 +281,9 @@ func (s *Store) DeleteAccount(ctx context.Context, userID, id string) error {
 
 	const accountQuery = `UPDATE accounts
 		SET deleted_at = now(), updated_at = now()
-		WHERE id = $1 AND owner_type = 'user' AND owner_user_id = $2
-		  AND deleted_at IS NULL`
+		WHERE id = $1 AND deleted_at IS NULL`
 
-	tag, err := tx.Exec(ctx, accountQuery, id, userID)
+	tag, err := tx.Exec(ctx, accountQuery, id)
 	if err != nil {
 		return fmt.Errorf("delete account: %w", err)
 	}

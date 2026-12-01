@@ -21,9 +21,11 @@ type fakeTransactionStore struct {
 	list     []store.Transaction
 	total    int64
 	getTx    store.Transaction
+	getScope store.OwnerScope
 	err      error
 	query    store.TransactionQuery
 	fields   store.TransactionFields
+	scope    store.OwnerScope
 	userID   string
 	getID    string
 	updateID string
@@ -37,24 +39,27 @@ type fakeTransactionStore struct {
 }
 
 func (f *fakeTransactionStore) ListTransactions(
-	_ context.Context, userID string, q store.TransactionQuery,
+	_ context.Context, scope store.OwnerScope, q store.TransactionQuery,
 ) ([]store.Transaction, int64, error) {
 	f.listCalled = true
-	f.userID = userID
+	f.scope = scope
 	f.query = q
 	return f.list, f.total, f.err
 }
 
 func (f *fakeTransactionStore) GetTransaction(
-	_ context.Context, userID, id string,
-) (store.Transaction, error) {
+	_ context.Context, id string,
+) (store.Transaction, store.OwnerScope, error) {
 	f.getCalled = true
-	f.userID = userID
 	f.getID = id
 	if f.err != nil {
-		return store.Transaction{}, f.err
+		return store.Transaction{}, store.OwnerScope{}, f.err
 	}
-	return f.getTx, nil
+	scope := f.getScope
+	if scope.OwnerType == "" {
+		scope = store.UserScope("u-1")
+	}
+	return f.getTx, scope, nil
 }
 
 func (f *fakeTransactionStore) CreateTransaction(
@@ -80,10 +85,9 @@ func (f *fakeTransactionStore) CreateTransaction(
 }
 
 func (f *fakeTransactionStore) UpdateTransaction(
-	_ context.Context, userID, id string, fields store.TransactionFields,
+	_ context.Context, id string, fields store.TransactionFields,
 ) (store.Transaction, error) {
 	f.updateCalled = true
-	f.userID = userID
 	f.updateID = id
 	f.fields = fields
 	if f.err != nil {
@@ -102,15 +106,21 @@ func (f *fakeTransactionStore) UpdateTransaction(
 	}, nil
 }
 
-func (f *fakeTransactionStore) DeleteTransaction(_ context.Context, userID, id string) error {
+func (f *fakeTransactionStore) DeleteTransaction(_ context.Context, id string) error {
 	f.deleteCalled = true
-	f.userID = userID
 	f.deleteID = id
 	return f.err
 }
 
 func testTransactionRouter(
 	txs TransactionStore, accounts AccountStore, categories CategoryStore, userID string,
+) *gin.Engine {
+	return testTransactionRouterWithMembers(txs, accounts, categories, &fakeTransferStore{}, &fakeMembershipStore{}, userID)
+}
+
+func testTransactionRouterWithMembers(
+	txs TransactionStore, accounts AccountStore, categories CategoryStore,
+	transfers TransferStore, members MembershipStore, userID string,
 ) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -121,16 +131,17 @@ func testTransactionRouter(
 		}
 		c.Next()
 	})
-	r.GET("/transactions", ListTransactions(txs))
-	r.POST("/transactions", CreateTransaction(txs, accounts, categories))
-	r.GET("/transactions/:id", GetTransaction(txs))
-	r.PATCH("/transactions/:id", UpdateTransaction(txs, accounts, categories))
-	r.DELETE("/transactions/:id", DeleteTransaction(txs))
+	r.GET("/transactions", ListTransactions(txs, members))
+	r.POST("/transactions", CreateTransaction(txs, accounts, categories, members))
+	r.GET("/transactions/:id", GetTransaction(txs, members))
+	r.PATCH("/transactions/:id", UpdateTransaction(txs, accounts, categories, members))
+	r.DELETE("/transactions/:id", DeleteTransaction(txs, transfers, members))
 	return r
 }
 
 func brlAccount() store.Account {
-	return store.Account{ID: testAccountID, Currency: "BRL", OwnerType: "user"}
+	owner := "u-1"
+	return store.Account{ID: testAccountID, Currency: "BRL", OwnerType: "user", OwnerUserID: &owner}
 }
 
 func TestListTransactionsScopesAndPassesFilters(t *testing.T) {
@@ -144,8 +155,8 @@ func TestListTransactionsScopesAndPassesFilters(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
 	}
-	if fake.userID != "u-1" {
-		t.Errorf("scoped to %q, want u-1", fake.userID)
+	if fake.scope != store.UserScope("u-1") {
+		t.Errorf("scoped to %+v, want user/u-1", fake.scope)
 	}
 	q := fake.query
 	if q.AccountID != testAccountID || q.Type != "expense" || q.Status != "posted" ||
@@ -253,9 +264,12 @@ func TestCreateTransactionValidation(t *testing.T) {
 }
 
 func TestCreateTransactionDerivesCurrencyAndNormalizes(t *testing.T) {
+	owner := "u-1"
 	fake := &fakeTransactionStore{}
 	accounts := &fakeAccountStore{getAcct: brlAccount()}
-	categories := &fakeCategoryStore{getCat: store.Category{ID: testCategoryID, Name: "Food"}}
+	categories := &fakeCategoryStore{
+		getCat: store.Category{ID: testCategoryID, Name: "Food", OwnerType: "user", OwnerUserID: &owner},
+	}
 	r := testTransactionRouter(fake, accounts, categories, "u-1")
 
 	rec := do(t, r, http.MethodPost, "/transactions", `{
@@ -361,7 +375,7 @@ func TestCreateTransactionRejectsForeignCategory(t *testing.T) {
 }
 
 func TestGetTransactionHidesForeignRows(t *testing.T) {
-	fake := &fakeTransactionStore{err: store.ErrTransactionNotFound}
+	fake := &fakeTransactionStore{getScope: store.UserScope("u-2")}
 	r := testTransactionRouter(fake, &fakeAccountStore{}, &fakeCategoryStore{}, "u-1")
 
 	rec := do(t, r, http.MethodGet, "/transactions/"+testTransactionID, "")
@@ -369,8 +383,8 @@ func TestGetTransactionHidesForeignRows(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
-	if fake.userID != "u-1" || fake.getID != testTransactionID {
-		t.Errorf("lookup = %q/%q", fake.userID, fake.getID)
+	if fake.getID != testTransactionID {
+		t.Errorf("lookup = %q", fake.getID)
 	}
 }
 
@@ -404,7 +418,7 @@ func existingTransaction() store.Transaction {
 }
 
 func TestUpdateTransactionMergesPatch(t *testing.T) {
-	fake := &fakeTransactionStore{getTx: existingTransaction()}
+	fake := &fakeTransactionStore{getTx: existingTransaction(), getScope: store.UserScope("u-1")}
 	accounts := &fakeAccountStore{getAcct: brlAccount()}
 	r := testTransactionRouter(fake, accounts, &fakeCategoryStore{}, "u-1")
 
@@ -414,8 +428,8 @@ func TestUpdateTransactionMergesPatch(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
 	}
-	if !fake.updateCalled || fake.updateID != testTransactionID || fake.userID != "u-1" {
-		t.Errorf("update = %v %q/%q", fake.updateCalled, fake.userID, fake.updateID)
+	if !fake.updateCalled || fake.updateID != testTransactionID {
+		t.Errorf("update = %v %q", fake.updateCalled, fake.updateID)
 	}
 	f := fake.fields
 	if f.AccountID != testAccountID || f.Amount != -12000 || f.Currency != "BRL" {
@@ -433,9 +447,12 @@ func TestUpdateTransactionMergesPatch(t *testing.T) {
 }
 
 func TestUpdateTransactionKeepsOmittedFields(t *testing.T) {
-	fake := &fakeTransactionStore{getTx: existingTransaction()}
+	owner := "u-1"
+	fake := &fakeTransactionStore{getTx: existingTransaction(), getScope: store.UserScope("u-1")}
 	accounts := &fakeAccountStore{getAcct: brlAccount()}
-	categories := &fakeCategoryStore{getCat: store.Category{ID: testCategoryID, Name: "Food"}}
+	categories := &fakeCategoryStore{
+		getCat: store.Category{ID: testCategoryID, Name: "Food", OwnerType: "user", OwnerUserID: &owner},
+	}
 	r := testTransactionRouter(fake, accounts, categories, "u-1")
 
 	rec := do(t, r, http.MethodPatch, "/transactions/"+testTransactionID, `{"note":"kept"}`)
@@ -457,7 +474,7 @@ func TestUpdateTransactionKeepsOmittedFields(t *testing.T) {
 func TestUpdateTransactionRejectsTransferLegs(t *testing.T) {
 	leg := existingTransaction()
 	leg.TransferID = strPtr("transfer-1")
-	fake := &fakeTransactionStore{getTx: leg}
+	fake := &fakeTransactionStore{getTx: leg, getScope: store.UserScope("u-1")}
 	r := testTransactionRouter(fake, &fakeAccountStore{getAcct: brlAccount()}, &fakeCategoryStore{}, "u-1")
 
 	rec := do(t, r, http.MethodPatch, "/transactions/"+testTransactionID, `{"amount":-1}`)
@@ -485,7 +502,7 @@ func TestUpdateTransactionRejectsForeignRow(t *testing.T) {
 }
 
 func TestDeleteTransactionScopes(t *testing.T) {
-	fake := &fakeTransactionStore{}
+	fake := &fakeTransactionStore{getTx: existingTransaction(), getScope: store.UserScope("u-1")}
 	r := testTransactionRouter(fake, &fakeAccountStore{}, &fakeCategoryStore{}, "u-1")
 
 	rec := do(t, r, http.MethodDelete, "/transactions/"+testTransactionID, "")
@@ -493,8 +510,8 @@ func TestDeleteTransactionScopes(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
 	}
-	if fake.userID != "u-1" || fake.deleteID != testTransactionID {
-		t.Errorf("delete = %q/%q", fake.userID, fake.deleteID)
+	if fake.deleteID != testTransactionID {
+		t.Errorf("delete = %q", fake.deleteID)
 	}
 }
 

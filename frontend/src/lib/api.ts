@@ -107,6 +107,29 @@ export interface Account {
   status: AccountStatus
 }
 
+export type OwnerType = 'user' | 'household'
+
+export interface OwnerScopeQuery {
+  ownerType?: OwnerType
+  ownerId?: string
+}
+
+export type HouseholdRole = 'owner' | 'admin' | 'member'
+
+export interface Household {
+  id: string
+  name: string
+  createdBy: string
+  role?: HouseholdRole
+}
+
+export interface HouseholdMember {
+  householdId: string
+  userId: string
+  role: HouseholdRole
+  user: User
+}
+
 export interface AccountInput {
   name: string
   type: AccountType
@@ -115,7 +138,9 @@ export interface AccountInput {
   accountNumber?: string | null
   creditLimit?: number | null
   balance?: number
-  ownerType?: 'user' | 'household'
+  ownerType?: OwnerType
+  ownerUserId?: string | null
+  ownerHouseholdId?: string | null
 }
 
 export interface Page<T> {
@@ -197,7 +222,9 @@ export interface Category {
 export interface CategoryInput {
   name: string
   parentId?: string | null
-  ownerType?: 'user' | 'household'
+  ownerType?: OwnerType
+  ownerUserId?: string | null
+  ownerHouseholdId?: string | null
 }
 
 export interface Transfer {
@@ -233,7 +260,7 @@ export const api = {
   health: () => request<HealthResponse>('/health'),
   me: () => request<User>('/v1/me'),
   accounts: {
-    list: (query: { limit?: number; offset?: number } = {}) =>
+    list: (query: OwnerScopeQuery & { limit?: number; offset?: number } = {}) =>
       request<Page<Account>>(`/v1/accounts${toQueryString(query)}`),
     get: (id: string) => request<Account>(`/v1/accounts/${id}`),
     create: (input: AccountInput) =>
@@ -256,7 +283,7 @@ export const api = {
     remove: (id: string) => request<void>(`/v1/transactions/${id}`, { method: 'DELETE' }),
   },
   categories: {
-    list: (query: { limit?: number; offset?: number } = {}) =>
+    list: (query: OwnerScopeQuery & { limit?: number; offset?: number } = {}) =>
       request<Page<Category>>(`/v1/categories${toQueryString(query)}`),
     create: (input: CategoryInput) =>
       request<Category>('/v1/categories', { method: 'POST', body: JSON.stringify(input) }),
@@ -271,5 +298,31 @@ export const api = {
     create: (input: TransferInput) =>
       request<Transfer>('/v1/transfers', { method: 'POST', body: JSON.stringify(input) }),
     remove: (id: string) => request<void>(`/v1/transfers/${id}`, { method: 'DELETE' }),
+  },
+  households: {
+    list: (query: { limit?: number; offset?: number } = {}) =>
+      request<Page<Household>>(`/v1/households${toQueryString(query)}`),
+    get: (id: string) => request<Household>(`/v1/households/${id}`),
+    create: (input: { name: string }) =>
+      request<Household>('/v1/households', { method: 'POST', body: JSON.stringify(input) }),
+    update: (id: string, input: { name: string }) =>
+      request<Household>(`/v1/households/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+    remove: (id: string) => request<void>(`/v1/households/${id}`, { method: 'DELETE' }),
+    listMembers: (householdId: string, query: { limit?: number; offset?: number } = {}) =>
+      request<Page<HouseholdMember>>(
+        `/v1/households/${householdId}/members${toQueryString(query)}`,
+      ),
+    addMember: (householdId: string, input: { email: string; role?: HouseholdRole }) =>
+      request<HouseholdMember>(`/v1/households/${householdId}/members`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateMemberRole: (householdId: string, userId: string, role: HouseholdRole) =>
+      request<HouseholdMember>(`/v1/households/${householdId}/members/${userId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      }),
+    removeMember: (householdId: string, userId: string) =>
+      request<void>(`/v1/households/${householdId}/members/${userId}`, { method: 'DELETE' }),
   },
 }

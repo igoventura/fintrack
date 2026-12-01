@@ -37,36 +37,36 @@ func (s stubUsers) EnsureUser(context.Context, string, string, string) (store.Us
 
 type stubAccounts struct{}
 
-func (stubAccounts) ListAccounts(context.Context, string, int, int) ([]store.Account, int64, error) {
+func (stubAccounts) ListAccounts(context.Context, store.OwnerScope, int, int) ([]store.Account, int64, error) {
 	return nil, 0, nil
 }
 
-func (stubAccounts) GetAccount(context.Context, string, string) (store.Account, error) {
+func (stubAccounts) GetAccount(context.Context, string) (store.Account, error) {
 	return store.Account{}, store.ErrAccountNotFound
 }
 
-func (stubAccounts) CreateAccount(context.Context, string, store.AccountFields) (store.Account, error) {
+func (stubAccounts) CreateAccount(context.Context, store.OwnerScope, store.AccountFields) (store.Account, error) {
 	return store.Account{}, nil
 }
 
-func (stubAccounts) UpdateAccount(context.Context, string, string, store.AccountFields) (store.Account, error) {
+func (stubAccounts) UpdateAccount(context.Context, string, store.OwnerScope, store.AccountFields) (store.Account, error) {
 	return store.Account{}, store.ErrAccountNotFound
 }
 
-func (stubAccounts) DeleteAccount(context.Context, string, string) error {
+func (stubAccounts) DeleteAccount(context.Context, string) error {
 	return store.ErrAccountNotFound
 }
 
 type stubTransactions struct{}
 
 func (stubTransactions) ListTransactions(
-	context.Context, string, store.TransactionQuery,
+	context.Context, store.OwnerScope, store.TransactionQuery,
 ) ([]store.Transaction, int64, error) {
 	return nil, 0, nil
 }
 
-func (stubTransactions) GetTransaction(context.Context, string, string) (store.Transaction, error) {
-	return store.Transaction{}, store.ErrTransactionNotFound
+func (stubTransactions) GetTransaction(context.Context, string) (store.Transaction, store.OwnerScope, error) {
+	return store.Transaction{}, store.OwnerScope{}, store.ErrTransactionNotFound
 }
 
 func (stubTransactions) CreateTransaction(
@@ -76,38 +76,38 @@ func (stubTransactions) CreateTransaction(
 }
 
 func (stubTransactions) UpdateTransaction(
-	context.Context, string, string, store.TransactionFields,
+	context.Context, string, store.TransactionFields,
 ) (store.Transaction, error) {
 	return store.Transaction{}, store.ErrTransactionNotFound
 }
 
-func (stubTransactions) DeleteTransaction(context.Context, string, string) error {
+func (stubTransactions) DeleteTransaction(context.Context, string) error {
 	return store.ErrTransactionNotFound
 }
 
 type stubCategories struct{}
 
-func (stubCategories) ListCategories(context.Context, string, int, int) ([]store.Category, int64, error) {
+func (stubCategories) ListCategories(context.Context, store.OwnerScope, int, int) ([]store.Category, int64, error) {
 	return nil, 0, nil
 }
 
-func (stubCategories) GetCategory(context.Context, string, string) (store.Category, error) {
+func (stubCategories) GetCategory(context.Context, string) (store.Category, error) {
 	return store.Category{}, store.ErrCategoryNotFound
 }
 
 func (stubCategories) CreateCategory(
-	context.Context, string, store.CategoryFields,
+	context.Context, store.OwnerScope, store.CategoryFields,
 ) (store.Category, error) {
 	return store.Category{}, nil
 }
 
 func (stubCategories) UpdateCategory(
-	context.Context, string, string, store.CategoryFields,
+	context.Context, string, store.OwnerScope, store.CategoryFields,
 ) (store.Category, error) {
 	return store.Category{}, store.ErrCategoryNotFound
 }
 
-func (stubCategories) DeleteCategory(context.Context, string, string) error {
+func (stubCategories) DeleteCategory(context.Context, string) error {
 	return store.ErrCategoryNotFound
 }
 
@@ -119,8 +119,54 @@ func (stubTransfers) CreateTransfer(
 	return store.Transfer{}, nil
 }
 
-func (stubTransfers) DeleteTransfer(context.Context, string, string) error {
+func (stubTransfers) GetTransferOwners(context.Context, string) ([]store.OwnerScope, error) {
+	return nil, store.ErrTransferNotFound
+}
+
+func (stubTransfers) DeleteTransfer(context.Context, string) error {
 	return store.ErrTransferNotFound
+}
+
+type stubHouseholds struct{}
+
+func (stubHouseholds) GetHouseholdRole(context.Context, string, string) (string, error) {
+	return "", store.ErrNotHouseholdMember
+}
+
+func (stubHouseholds) ListHouseholds(context.Context, string, int, int) ([]store.Household, int64, error) {
+	return nil, 0, nil
+}
+
+func (stubHouseholds) GetHousehold(context.Context, string) (store.Household, error) {
+	return store.Household{}, store.ErrHouseholdNotFound
+}
+
+func (stubHouseholds) CreateHousehold(context.Context, string, string) (store.Household, error) {
+	return store.Household{}, nil
+}
+
+func (stubHouseholds) UpdateHousehold(context.Context, string, string) (store.Household, error) {
+	return store.Household{}, store.ErrHouseholdNotFound
+}
+
+func (stubHouseholds) DeleteHousehold(context.Context, string) error {
+	return store.ErrHouseholdNotFound
+}
+
+func (stubHouseholds) ListHouseholdMembers(context.Context, string, int, int) ([]store.HouseholdMember, int64, error) {
+	return nil, 0, nil
+}
+
+func (stubHouseholds) AddHouseholdMemberByEmail(context.Context, string, string, string) (store.HouseholdMember, error) {
+	return store.HouseholdMember{}, store.ErrUserNotFound
+}
+
+func (stubHouseholds) UpdateHouseholdMemberRole(context.Context, string, string, string) (store.HouseholdMember, error) {
+	return store.HouseholdMember{}, store.ErrMemberNotFound
+}
+
+func (stubHouseholds) RemoveHouseholdMember(context.Context, string, string) error {
+	return store.ErrMemberNotFound
 }
 
 func newServer() *httptest.Server {
@@ -137,6 +183,7 @@ func newServerWithAuth(verifier middleware.TokenVerifier, users middleware.UserP
 		Transactions:   stubTransactions{},
 		Categories:     stubCategories{},
 		Transfers:      stubTransfers{},
+		Households:     stubHouseholds{},
 	}))
 }
 

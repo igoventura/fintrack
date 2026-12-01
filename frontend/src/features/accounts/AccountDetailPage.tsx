@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { api, type Account, type Category, type Transaction } from '@/lib/api'
 import { accountTypeLabel, formatMoney } from '@/lib/money'
 
+import { useSpace } from '@/features/households/SpaceContext'
 import {
   Amount,
   InstallmentBadge,
@@ -24,6 +25,7 @@ function messageOf(error: unknown): string {
 export function AccountDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const { activeSpace, canManageSpace, scopeQuery, ownerLabel } = useSpace()
   const [state, setState] = useState<Phase<Account>>({ phase: 'loading' })
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -39,15 +41,15 @@ export function AccountDetailPage() {
       .catch((error: unknown) => setState({ phase: 'error', message: messageOf(error) }))
 
     api.transactions
-      .list({ accountId: id, limit: 200, includeScheduled: true })
+      .list({ ...scopeQuery, accountId: id, limit: 200, includeScheduled: true })
       .then((page) => setTransactions(page.data))
       .catch((error: unknown) => setTxError(messageOf(error)))
 
     api.categories
-      .list({ limit: 200 })
+      .list({ ...scopeQuery, limit: 200 })
       .then((page) => setCategories(page.data))
       .catch(() => setCategories([]))
-  }, [id])
+  }, [id, scopeQuery])
 
   useEffect(() => {
     load()
@@ -81,8 +83,24 @@ export function AccountDetailPage() {
   }
 
   const account = state.data
+  const inActiveSpace =
+    activeSpace.ownerType === 'user'
+      ? account.ownerType === 'user'
+      : account.ownerType === 'household' && account.ownerHouseholdId === activeSpace.ownerId
+
+  if (!inActiveSpace) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">Account not found in this space.</p>
+        <Button asChild variant="outline">
+          <Link to="/accounts">Back to accounts</Link>
+        </Button>
+      </div>
+    )
+  }
+
   const card = account.type === 'credit_card' ? account.creditCard : null
-  const ownerLabel = account.ownerType === 'household' ? 'Shared' : 'Personal'
+  const accountOwnerText = ownerLabel(account.ownerType, account.ownerHouseholdId)
   const categoryName = (categoryId: string | null) =>
     categoryId ? (categories.find((category) => category.id === categoryId)?.name ?? '—') : '—'
 
@@ -101,21 +119,26 @@ export function AccountDetailPage() {
           <Badge variant={account.status === 'active' ? 'secondary' : 'outline'}>
             {account.status}
           </Badge>
+          <Badge className="border-transparent bg-[#eef2ff] text-[#4f46e5]">
+            {accountOwnerText}
+          </Badge>
           <span>
             {account.currency}
-            {account.institution ? ` · ${account.institution}` : ''} · {ownerLabel}
+            {account.institution ? ` · ${account.institution}` : ''}
           </span>
         </div>
       </header>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Button asChild size="lg">
-          <Link to={`/accounts/${account.id}/edit`}>Edit</Link>
-        </Button>
+        {canManageSpace ? (
+          <Button asChild size="lg">
+            <Link to={`/accounts/${account.id}/edit`}>Edit</Link>
+          </Button>
+        ) : null}
         <Button asChild size="lg" variant="outline">
           <Link to="/transactions/new">Add transaction</Link>
         </Button>
-        {confirming ? (
+        {!canManageSpace ? null : confirming ? (
           <>
             <Button
               size="lg"

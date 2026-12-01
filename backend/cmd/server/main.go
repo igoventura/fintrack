@@ -76,6 +76,7 @@ func run() error {
 		Transactions:   db,
 		Categories:     db,
 		Transfers:      db,
+		Households:     db,
 	})
 
 	srv := &http.Server{

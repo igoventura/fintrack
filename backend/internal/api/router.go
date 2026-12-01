@@ -22,6 +22,7 @@ type RouterConfig struct {
 	Transactions   handler.TransactionStore
 	Categories     handler.CategoryStore
 	Transfers      handler.TransferStore
+	Households     handler.HouseholdStore
 }
 
 // NewRouter builds the Gin engine with global middleware and routes.
@@ -41,6 +42,9 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 	}
 	if cfg.Transfers == nil {
 		panic("api: Transfers store is required")
+	}
+	if cfg.Households == nil {
+		panic("api: Households store is required")
 	}
 
 	r := gin.New()
@@ -62,28 +66,39 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 	v1.GET("/me", handler.Me())
 
 	accounts := v1.Group("/accounts")
-	accounts.GET("", handler.ListAccounts(cfg.Accounts))
-	accounts.POST("", handler.CreateAccount(cfg.Accounts))
-	accounts.GET("/:id", handler.GetAccount(cfg.Accounts))
-	accounts.PATCH("/:id", handler.UpdateAccount(cfg.Accounts))
-	accounts.DELETE("/:id", handler.DeleteAccount(cfg.Accounts))
+	accounts.GET("", handler.ListAccounts(cfg.Accounts, cfg.Households))
+	accounts.POST("", handler.CreateAccount(cfg.Accounts, cfg.Households))
+	accounts.GET("/:id", handler.GetAccount(cfg.Accounts, cfg.Households))
+	accounts.PATCH("/:id", handler.UpdateAccount(cfg.Accounts, cfg.Households))
+	accounts.DELETE("/:id", handler.DeleteAccount(cfg.Accounts, cfg.Households))
 
 	transactions := v1.Group("/transactions")
-	transactions.GET("", handler.ListTransactions(cfg.Transactions))
-	transactions.POST("", handler.CreateTransaction(cfg.Transactions, cfg.Accounts, cfg.Categories))
-	transactions.GET("/:id", handler.GetTransaction(cfg.Transactions))
-	transactions.PATCH("/:id", handler.UpdateTransaction(cfg.Transactions, cfg.Accounts, cfg.Categories))
-	transactions.DELETE("/:id", handler.DeleteTransaction(cfg.Transactions))
+	transactions.GET("", handler.ListTransactions(cfg.Transactions, cfg.Households))
+	transactions.POST("", handler.CreateTransaction(cfg.Transactions, cfg.Accounts, cfg.Categories, cfg.Households))
+	transactions.GET("/:id", handler.GetTransaction(cfg.Transactions, cfg.Households))
+	transactions.PATCH("/:id", handler.UpdateTransaction(cfg.Transactions, cfg.Accounts, cfg.Categories, cfg.Households))
+	transactions.DELETE("/:id", handler.DeleteTransaction(cfg.Transactions, cfg.Transfers, cfg.Households))
 
 	transfers := v1.Group("/transfers")
-	transfers.POST("", handler.CreateTransfer(cfg.Transfers, cfg.Accounts))
-	transfers.DELETE("/:id", handler.DeleteTransfer(cfg.Transfers))
+	transfers.POST("", handler.CreateTransfer(cfg.Transfers, cfg.Accounts, cfg.Households))
+	transfers.DELETE("/:id", handler.DeleteTransfer(cfg.Transfers, cfg.Households))
 
 	categories := v1.Group("/categories")
-	categories.GET("", handler.ListCategories(cfg.Categories))
-	categories.POST("", handler.CreateCategory(cfg.Categories))
-	categories.PATCH("/:id", handler.UpdateCategory(cfg.Categories))
-	categories.DELETE("/:id", handler.DeleteCategory(cfg.Categories))
+	categories.GET("", handler.ListCategories(cfg.Categories, cfg.Households))
+	categories.POST("", handler.CreateCategory(cfg.Categories, cfg.Households))
+	categories.PATCH("/:id", handler.UpdateCategory(cfg.Categories, cfg.Households))
+	categories.DELETE("/:id", handler.DeleteCategory(cfg.Categories, cfg.Households))
+
+	households := v1.Group("/households")
+	households.GET("", handler.ListHouseholds(cfg.Households))
+	households.POST("", handler.CreateHousehold(cfg.Households))
+	households.GET("/:id", handler.GetHousehold(cfg.Households))
+	households.PATCH("/:id", handler.UpdateHousehold(cfg.Households))
+	households.DELETE("/:id", handler.DeleteHousehold(cfg.Households))
+	households.GET("/:id/members", handler.ListHouseholdMembers(cfg.Households))
+	households.POST("/:id/members", handler.AddHouseholdMember(cfg.Households))
+	households.PATCH("/:id/members/:userId", handler.UpdateHouseholdMemberRole(cfg.Households))
+	households.DELETE("/:id/members/:userId", handler.RemoveHouseholdMember(cfg.Households))
 
 	return r
 }

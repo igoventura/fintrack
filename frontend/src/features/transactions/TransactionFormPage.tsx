@@ -8,6 +8,8 @@ import { Label } from '@/components/ui/label'
 import { api, type Account, type Category, type TxInput, type TxStatus } from '@/lib/api'
 import { minorToInput, parseMoneyToMinor } from '@/lib/money'
 
+import { useSpace } from '@/features/households/SpaceContext'
+
 const STATUSES: TxStatus[] = ['posted', 'pending', 'scheduled']
 
 interface FormState {
@@ -37,9 +39,15 @@ const selectClass =
   'h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50'
 
 export function TransactionFormPage() {
+  const { activeSpace } = useSpace()
+  return <TransactionFormView key={activeSpace.key} />
+}
+
+function TransactionFormView() {
   const { id } = useParams()
   const editing = Boolean(id)
   const navigate = useNavigate()
+  const { scopeQuery } = useSpace()
 
   const [form, setForm] = useState<FormState>({
     accountId: '',
@@ -63,8 +71,8 @@ export function TransactionFormPage() {
   useEffect(() => {
     const transactionPromise = id ? api.transactions.get(id) : Promise.resolve(null)
     Promise.all([
-      api.accounts.list({ limit: 200 }),
-      api.categories.list({ limit: 200 }),
+      api.accounts.list({ ...scopeQuery, limit: 200 }),
+      api.categories.list({ ...scopeQuery, limit: 200 }),
       transactionPromise,
     ])
       .then(([accountPage, categoryPage, transaction]) => {
@@ -97,7 +105,7 @@ export function TransactionFormPage() {
         setLoadError(messageOf(loadFailure))
         setLoading(false)
       })
-  }, [id])
+  }, [id, scopeQuery])
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((previous) => ({ ...previous, [key]: value }))

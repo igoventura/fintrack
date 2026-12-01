@@ -19,11 +19,30 @@ import (
 
 // TransactionStore is the persistence surface the transaction handlers need.
 type TransactionStore interface {
-	ListTransactions(ctx context.Context, userID string, q store.TransactionQuery) ([]store.Transaction, int64, error)
-	GetTransaction(ctx context.Context, userID, id string) (store.Transaction, error)
+	ListTransactions(ctx context.Context, scope store.OwnerScope, q store.TransactionQuery) ([]store.Transaction, int64, error)
+	GetTransaction(ctx context.Context, id string) (store.Transaction, store.OwnerScope, error)
 	CreateTransaction(ctx context.Context, userID string, fields store.TransactionFields) (store.Transaction, error)
-	UpdateTransaction(ctx context.Context, userID, id string, fields store.TransactionFields) (store.Transaction, error)
-	DeleteTransaction(ctx context.Context, userID, id string) error
+	UpdateTransaction(ctx context.Context, id string, fields store.TransactionFields) (store.Transaction, error)
+	DeleteTransaction(ctx context.Context, id string) error
+}
+
+// httpValidationError carries an HTTP status + error code so shared account
+// non-membership returns 403 while missing/invalid input stays 400.
+type httpValidationError struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e httpValidationError) Error() string { return e.message }
+
+func writeValidationOrAuthError(c *gin.Context, err error) {
+	var herr httpValidationError
+	if errors.As(err, &herr) {
+		response.Error(c, herr.status, herr.code, herr.message)
+		return
+	}
+	response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 }
 
 var (
@@ -51,15 +70,16 @@ type transactionInput struct {
 	Tags        optionalValue[[]string] `json:"tags"`
 }
 
-// ListTransactions handles GET /api/v1/transactions (personal scope only).
-func ListTransactions(transactions TransactionStore) gin.HandlerFunc {
+// ListTransactions handles GET /api/v1/transactions (personal or household scope).
+func ListTransactions(transactions TransactionStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
 			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
-		if !personalScopeOK(c, user) {
+		scope, ok := resolveListScope(c, user, members)
+		if !ok {
 			return
 		}
 
@@ -69,7 +89,7 @@ func ListTransactions(transactions TransactionStore) gin.HandlerFunc {
 			return
 		}
 
-		list, total, err := transactions.ListTransactions(c.Request.Context(), user.ID, query)
+		list, total, err := transactions.ListTransactions(c.Request.Context(), scope, query)
 		if err != nil {
 			transactionStoreError(c, err, "failed to list transactions")
 			return
@@ -87,7 +107,9 @@ func ListTransactions(transactions TransactionStore) gin.HandlerFunc {
 }
 
 // CreateTransaction handles POST /api/v1/transactions.
-func CreateTransaction(transactions TransactionStore, accounts AccountStore, categories CategoryStore) gin.HandlerFunc {
+func CreateTransaction(
+	transactions TransactionStore, accounts AccountStore, categories CategoryStore, members MembershipStore,
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -101,9 +123,9 @@ func CreateTransaction(transactions TransactionStore, accounts AccountStore, cat
 			return
 		}
 
-		fields, err := transactionFieldsFromCreate(c, user.ID, in, accounts, categories)
+		fields, err := transactionFieldsFromCreate(c, user.ID, in, accounts, categories, members)
 		if err != nil {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			writeValidationOrAuthError(c, err)
 			return
 		}
 
@@ -117,7 +139,7 @@ func CreateTransaction(transactions TransactionStore, accounts AccountStore, cat
 }
 
 // GetTransaction handles GET /api/v1/transactions/:id.
-func GetTransaction(transactions TransactionStore) gin.HandlerFunc {
+func GetTransaction(transactions TransactionStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -130,9 +152,12 @@ func GetTransaction(transactions TransactionStore) gin.HandlerFunc {
 			return
 		}
 
-		transaction, err := transactions.GetTransaction(c.Request.Context(), user.ID, id)
+		transaction, scope, err := transactions.GetTransaction(c.Request.Context(), id)
 		if err != nil {
 			transactionStoreError(c, err, "failed to load transaction")
+			return
+		}
+		if !authorizeRead(c, user.ID, scope, members, transactionNotFound) {
 			return
 		}
 		c.JSON(http.StatusOK, transaction)
@@ -142,7 +167,9 @@ func GetTransaction(transactions TransactionStore) gin.HandlerFunc {
 // UpdateTransaction handles PATCH /api/v1/transactions/:id. The current row is
 // loaded first so omitted fields keep their value and ownership is checked
 // before any write.
-func UpdateTransaction(transactions TransactionStore, accounts AccountStore, categories CategoryStore) gin.HandlerFunc {
+func UpdateTransaction(
+	transactions TransactionStore, accounts AccountStore, categories CategoryStore, members MembershipStore,
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -161,9 +188,12 @@ func UpdateTransaction(transactions TransactionStore, accounts AccountStore, cat
 			return
 		}
 
-		existing, err := transactions.GetTransaction(c.Request.Context(), user.ID, id)
+		existing, scope, err := transactions.GetTransaction(c.Request.Context(), id)
 		if err != nil {
 			transactionStoreError(c, err, "failed to load transaction")
+			return
+		}
+		if !authorizeTxWrite(c, user.ID, scope, members, transactionNotFound) {
 			return
 		}
 		if existing.TransferID != nil {
@@ -172,13 +202,13 @@ func UpdateTransaction(transactions TransactionStore, accounts AccountStore, cat
 			return
 		}
 
-		fields, err := transactionFieldsFromPatch(c, user.ID, existing, in, accounts, categories)
+		fields, err := transactionFieldsFromPatch(c, user.ID, existing, in, accounts, categories, members)
 		if err != nil {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			writeValidationOrAuthError(c, err)
 			return
 		}
 
-		transaction, err := transactions.UpdateTransaction(c.Request.Context(), user.ID, id, fields)
+		transaction, err := transactions.UpdateTransaction(c.Request.Context(), id, fields)
 		if err != nil {
 			transactionStoreError(c, err, "failed to update transaction")
 			return
@@ -188,7 +218,9 @@ func UpdateTransaction(transactions TransactionStore, accounts AccountStore, cat
 }
 
 // DeleteTransaction handles DELETE /api/v1/transactions/:id (soft delete).
-func DeleteTransaction(transactions TransactionStore) gin.HandlerFunc {
+func DeleteTransaction(
+	transactions TransactionStore, transfers TransferStore, members MembershipStore,
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -201,7 +233,28 @@ func DeleteTransaction(transactions TransactionStore) gin.HandlerFunc {
 			return
 		}
 
-		if err := transactions.DeleteTransaction(c.Request.Context(), user.ID, id); err != nil {
+		existing, scope, err := transactions.GetTransaction(c.Request.Context(), id)
+		if err != nil {
+			transactionStoreError(c, err, "failed to load transaction")
+			return
+		}
+		if !authorizeTxWrite(c, user.ID, scope, members, transactionNotFound) {
+			return
+		}
+		if existing.TransferID != nil && transfers != nil {
+			owners, err := transfers.GetTransferOwners(c.Request.Context(), *existing.TransferID)
+			if err != nil {
+				transferStoreError(c, err, "failed to load transfer")
+				return
+			}
+			for _, owner := range owners {
+				if !authorizeTxWrite(c, user.ID, owner, members, transactionNotFound) {
+					return
+				}
+			}
+		}
+
+		if err := transactions.DeleteTransaction(c.Request.Context(), id); err != nil {
 			transactionStoreError(c, err, "failed to delete transaction")
 			return
 		}
@@ -267,7 +320,7 @@ func transactionQuery(c *gin.Context) (store.TransactionQuery, error) {
 
 func transactionFieldsFromCreate(
 	c *gin.Context, userID string, in transactionInput,
-	accounts AccountStore, categories CategoryStore,
+	accounts AccountStore, categories CategoryStore, members MembershipStore,
 ) (store.TransactionFields, error) {
 	if in.AccountID == nil || strings.TrimSpace(*in.AccountID) == "" {
 		return store.TransactionFields{}, errors.New("accountId is required")
@@ -297,10 +350,10 @@ func transactionFieldsFromCreate(
 		fields.Status = strings.TrimSpace(*in.Status)
 	}
 
-	if err := resolveTransactionAccount(c, userID, &fields, in.Currency, accounts); err != nil {
+	if err := resolveTransactionAccount(c, userID, &fields, in.Currency, accounts, members); err != nil {
 		return store.TransactionFields{}, err
 	}
-	if err := validateTransactionCategory(c, userID, fields.CategoryID, categories); err != nil {
+	if err := validateTransactionCategory(c, userID, fields.CategoryID, categories, members); err != nil {
 		return store.TransactionFields{}, err
 	}
 	if err := validateTransactionFields(fields); err != nil {
@@ -311,7 +364,7 @@ func transactionFieldsFromCreate(
 
 func transactionFieldsFromPatch(
 	c *gin.Context, userID string, existing store.Transaction, in transactionInput,
-	accounts AccountStore, categories CategoryStore,
+	accounts AccountStore, categories CategoryStore, members MembershipStore,
 ) (store.TransactionFields, error) {
 	fields := store.TransactionFields{
 		AccountID:   existing.AccountID,
@@ -354,10 +407,10 @@ func transactionFieldsFromPatch(
 		fields.Tags = normalizeTags(in.Tags)
 	}
 
-	if err := resolveTransactionAccount(c, userID, &fields, in.Currency, accounts); err != nil {
+	if err := resolveTransactionAccount(c, userID, &fields, in.Currency, accounts, members); err != nil {
 		return store.TransactionFields{}, err
 	}
-	if err := validateTransactionCategory(c, userID, fields.CategoryID, categories); err != nil {
+	if err := validateTransactionCategory(c, userID, fields.CategoryID, categories, members); err != nil {
 		return store.TransactionFields{}, err
 	}
 	if err := validateTransactionFields(fields); err != nil {
@@ -366,23 +419,41 @@ func transactionFieldsFromPatch(
 	return fields, nil
 }
 
-// resolveTransactionAccount verifies the target account belongs to the caller
-// and derives the transaction currency from it. A mismatched currency input is
-// rejected instead of silently overwritten.
+// resolveTransactionAccount verifies the target account is accessible to the
+// caller (personal owner or household member) and derives the transaction
+// currency from it. A mismatched currency input is rejected instead of silently
+// overwritten.
 func resolveTransactionAccount(
 	c *gin.Context, userID string, fields *store.TransactionFields,
-	inputCurrency *string, accounts AccountStore,
+	inputCurrency *string, accounts AccountStore, members MembershipStore,
 ) error {
 	if !uuidPattern.MatchString(fields.AccountID) {
 		return errors.New("accountId must be a UUID")
 	}
-	account, err := accounts.GetAccount(c.Request.Context(), userID, fields.AccountID)
+	account, err := accounts.GetAccount(c.Request.Context(), fields.AccountID)
 	if err != nil {
 		if errors.Is(err, store.ErrAccountNotFound) {
 			return errors.New("accountId not found or not accessible")
 		}
 		_ = c.Error(err)
-		return errors.New("failed to load account")
+		return httpValidationError{
+			status: http.StatusInternalServerError, code: "INTERNAL", message: "failed to load account",
+		}
+	}
+	allowed, forbidden, err := canAccessScope(c.Request.Context(), userID, account.OwnerScope(), members)
+	if err != nil {
+		_ = c.Error(err)
+		return httpValidationError{
+			status: http.StatusInternalServerError, code: "INTERNAL", message: "failed to verify household membership",
+		}
+	}
+	if forbidden {
+		return httpValidationError{
+			status: http.StatusForbidden, code: "FORBIDDEN", message: "not a member of this household",
+		}
+	}
+	if !allowed {
+		return errors.New("accountId not found or not accessible")
 	}
 	fields.Currency = account.Currency
 
@@ -396,7 +467,7 @@ func resolveTransactionAccount(
 }
 
 func validateTransactionCategory(
-	c *gin.Context, userID string, categoryID *string, categories CategoryStore,
+	c *gin.Context, userID string, categoryID *string, categories CategoryStore, members MembershipStore,
 ) error {
 	if categoryID == nil {
 		return nil
@@ -404,12 +475,30 @@ func validateTransactionCategory(
 	if !uuidPattern.MatchString(*categoryID) {
 		return errors.New("categoryId must be a UUID")
 	}
-	if _, err := categories.GetCategory(c.Request.Context(), userID, *categoryID); err != nil {
+	category, err := categories.GetCategory(c.Request.Context(), *categoryID)
+	if err != nil {
 		if errors.Is(err, store.ErrCategoryNotFound) {
 			return errors.New("categoryId not found or not accessible")
 		}
 		_ = c.Error(err)
-		return errors.New("failed to load category")
+		return httpValidationError{
+			status: http.StatusInternalServerError, code: "INTERNAL", message: "failed to load category",
+		}
+	}
+	allowed, forbidden, err := canAccessScope(c.Request.Context(), userID, category.OwnerScope(), members)
+	if err != nil {
+		_ = c.Error(err)
+		return httpValidationError{
+			status: http.StatusInternalServerError, code: "INTERNAL", message: "failed to verify household membership",
+		}
+	}
+	if forbidden {
+		return httpValidationError{
+			status: http.StatusForbidden, code: "FORBIDDEN", message: "not a member of this household",
+		}
+	}
+	if !allowed {
+		return errors.New("categoryId not found or not accessible")
 	}
 	return nil
 }
@@ -450,19 +539,6 @@ func validDate(value string) bool {
 	}
 	_, err := time.Parse("2006-01-02", value)
 	return err == nil
-}
-
-func personalScopeOK(c *gin.Context, user store.User) bool {
-	if ownerType := c.DefaultQuery("ownerType", "user"); ownerType != "user" {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR",
-			"household scope is not available yet")
-		return false
-	}
-	if ownerID := c.Query("ownerId"); ownerID != "" && ownerID != user.ID {
-		response.Error(c, http.StatusForbidden, "FORBIDDEN", "scope not accessible")
-		return false
-	}
-	return true
 }
 
 func transactionNotFound(c *gin.Context) {

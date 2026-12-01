@@ -16,7 +16,8 @@ import (
 // TransferStore is the persistence surface the transfer handlers need.
 type TransferStore interface {
 	CreateTransfer(ctx context.Context, userID string, fields store.TransferFields) (store.Transfer, error)
-	DeleteTransfer(ctx context.Context, userID, id string) error
+	GetTransferOwners(ctx context.Context, id string) ([]store.OwnerScope, error)
+	DeleteTransfer(ctx context.Context, id string) error
 }
 
 // transferInput mirrors TransferInput from docs/assets/api.md.
@@ -29,9 +30,10 @@ type transferInput struct {
 	Description   optionalValue[string] `json:"description"`
 }
 
-// CreateTransfer handles POST /api/v1/transfers. Both accounts must belong to
-// the caller and share a currency; the store writes both legs atomically.
-func CreateTransfer(transfers TransferStore, accounts AccountStore) gin.HandlerFunc {
+// CreateTransfer handles POST /api/v1/transfers. Both accounts must be
+// accessible to the caller (personal or shared household member) and share a
+// currency; the store writes both legs atomically.
+func CreateTransfer(transfers TransferStore, accounts AccountStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -45,9 +47,9 @@ func CreateTransfer(transfers TransferStore, accounts AccountStore) gin.HandlerF
 			return
 		}
 
-		fields, err := transferFieldsFromInput(c, user.ID, in, accounts)
+		fields, err := transferFieldsFromInput(c, user.ID, in, accounts, members)
 		if err != nil {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			writeValidationOrAuthError(c, err)
 			return
 		}
 
@@ -61,7 +63,7 @@ func CreateTransfer(transfers TransferStore, accounts AccountStore) gin.HandlerF
 }
 
 // DeleteTransfer handles DELETE /api/v1/transfers/:id. Both legs are removed.
-func DeleteTransfer(transfers TransferStore) gin.HandlerFunc {
+func DeleteTransfer(transfers TransferStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -74,7 +76,18 @@ func DeleteTransfer(transfers TransferStore) gin.HandlerFunc {
 			return
 		}
 
-		if err := transfers.DeleteTransfer(c.Request.Context(), user.ID, id); err != nil {
+		owners, err := transfers.GetTransferOwners(c.Request.Context(), id)
+		if err != nil {
+			transferStoreError(c, err, "failed to load transfer")
+			return
+		}
+		for _, owner := range owners {
+			if !authorizeTxWrite(c, user.ID, owner, members, transferNotFound) {
+				return
+			}
+		}
+
+		if err := transfers.DeleteTransfer(c.Request.Context(), id); err != nil {
 			transferStoreError(c, err, "failed to delete transfer")
 			return
 		}
@@ -83,7 +96,7 @@ func DeleteTransfer(transfers TransferStore) gin.HandlerFunc {
 }
 
 func transferFieldsFromInput(
-	c *gin.Context, userID string, in transferInput, accounts AccountStore,
+	c *gin.Context, userID string, in transferInput, accounts AccountStore, members MembershipStore,
 ) (store.TransferFields, error) {
 	if in.FromAccountID == nil || strings.TrimSpace(*in.FromAccountID) == "" {
 		return store.TransferFields{}, errors.New("fromAccountId is required")
@@ -115,11 +128,11 @@ func transferFieldsFromInput(
 		return store.TransferFields{}, errors.New("date must be a date in YYYY-MM-DD format")
 	}
 
-	from, err := loadTransferAccount(c, userID, fields.FromAccountID, accounts)
+	from, err := loadTransferAccount(c, userID, fields.FromAccountID, accounts, members)
 	if err != nil {
 		return store.TransferFields{}, err
 	}
-	to, err := loadTransferAccount(c, userID, fields.ToAccountID, accounts)
+	to, err := loadTransferAccount(c, userID, fields.ToAccountID, accounts, members)
 	if err != nil {
 		return store.TransferFields{}, err
 	}
@@ -144,18 +157,35 @@ func transferFieldsFromInput(
 }
 
 func loadTransferAccount(
-	c *gin.Context, userID, id string, accounts AccountStore,
+	c *gin.Context, userID, id string, accounts AccountStore, members MembershipStore,
 ) (store.Account, error) {
 	if !uuidPattern.MatchString(id) {
 		return store.Account{}, errors.New("accountId must be a UUID")
 	}
-	account, err := accounts.GetAccount(c.Request.Context(), userID, id)
+	account, err := accounts.GetAccount(c.Request.Context(), id)
 	if err != nil {
 		if errors.Is(err, store.ErrAccountNotFound) {
 			return store.Account{}, errors.New("account not found or not accessible")
 		}
 		_ = c.Error(err)
-		return store.Account{}, errors.New("failed to load account")
+		return store.Account{}, httpValidationError{
+			status: http.StatusInternalServerError, code: "INTERNAL", message: "failed to load account",
+		}
+	}
+	allowed, forbidden, err := canAccessScope(c.Request.Context(), userID, account.OwnerScope(), members)
+	if err != nil {
+		_ = c.Error(err)
+		return store.Account{}, httpValidationError{
+			status: http.StatusInternalServerError, code: "INTERNAL", message: "failed to verify household membership",
+		}
+	}
+	if forbidden {
+		return store.Account{}, httpValidationError{
+			status: http.StatusForbidden, code: "FORBIDDEN", message: "not a member of this household",
+		}
+	}
+	if !allowed {
+		return store.Account{}, errors.New("account not found or not accessible")
 	}
 	return account, nil
 }

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import { useAuth } from '@/features/auth/AuthContext'
+import { useSpace } from '@/features/households/SpaceContext'
 
 interface NavItem {
   to: string
@@ -20,7 +21,7 @@ const navItems: NavItem[] = [
   { to: '/transactions', label: 'Transactions', enabled: true },
   { to: '/investments', label: 'Investments', enabled: false },
   { to: '/categories', label: 'Categories', enabled: true },
-  { to: '/households', label: 'Households', enabled: false },
+  { to: '/households', label: 'Households', enabled: true },
   { to: '/connect', label: 'Connect', enabled: false },
   { to: '/reconcile', label: 'Reconcile', enabled: false },
 ]
@@ -43,43 +44,61 @@ function initialsOf(value: string): string {
 
 export function AppLayout() {
   const { session, signOut } = useAuth()
+  const { me, households, activeSpace, selectSpace } = useSpace()
   const user = session?.user
-  const email = user?.email ?? ''
+  const email = user?.email ?? me?.email ?? ''
   const metadata = user?.user_metadata ?? {}
   const displayName =
-    firstString(metadata.display_name, metadata.full_name, metadata.name) ??
+    firstString(metadata.display_name, metadata.full_name, metadata.name, me?.displayName) ??
     email.split('@')[0] ??
     'Signed in'
+
+  const personalKey = `user:${me?.id ?? ''}`
+  const spaceOptions = [
+    { key: personalKey, label: 'Personal', ownerType: 'user' as const, ownerId: me?.id ?? '' },
+    ...households.map((household) => ({
+      key: `household:${household.id}`,
+      label: household.name,
+      ownerType: 'household' as const,
+      ownerId: household.id,
+    })),
+  ]
 
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground md:h-svh md:flex-row md:overflow-hidden">
       <aside className="flex shrink-0 flex-col gap-3 bg-[#0f172a] px-3.5 py-[18px] text-[#cbd5e1] md:h-svh md:w-[232px] md:min-w-[232px] md:gap-[18px] md:overflow-y-auto">
-        <Link
-          to="/"
-          className="px-2 py-1 text-lg font-bold tracking-tight text-white"
-          aria-label="Fintrack dashboard"
-        >
-          Fintrack
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3 md:flex-col md:items-stretch md:gap-[18px]">
+          <Link
+            to="/"
+            className="px-2 py-1 text-lg font-bold tracking-tight text-white"
+            aria-label="Fintrack dashboard"
+          >
+            Fintrack
+          </Link>
 
-        <div className="hidden flex-col gap-1 px-2 md:flex">
-          <label
-            htmlFor="owner-context"
-            className="text-[10px] font-semibold tracking-[0.05em] text-[#64748b] uppercase"
-          >
-            Viewing
-          </label>
-          <select
-            id="owner-context"
-            defaultValue="personal"
-            disabled
-            title="Household sharing arrives in Part 04"
-            className="w-full rounded-lg border border-white/15 bg-white/[0.06] px-2 py-[7px] text-sm font-semibold text-white outline-none disabled:opacity-100"
-          >
-            <option value="personal" className="text-[#1e2430]">
-              Personal
-            </option>
-          </select>
+          <div className="flex min-w-[160px] flex-col gap-1 px-2">
+            <label
+              htmlFor="owner-context"
+              className="text-[10px] font-semibold tracking-[0.05em] text-[#64748b] uppercase"
+            >
+              Viewing
+            </label>
+            <select
+              id="owner-context"
+              value={activeSpace.key}
+              onChange={(event) => {
+                const chosen = spaceOptions.find((option) => option.key === event.target.value)
+                if (chosen) selectSpace(chosen.ownerType, chosen.ownerId)
+              }}
+              className="w-full rounded-lg border border-white/15 bg-white/[0.06] px-2 py-[7px] text-sm font-semibold text-white outline-none focus:border-[#4f46e5]"
+            >
+              {spaceOptions.map((option) => (
+                <option key={option.key} value={option.key} className="text-[#1e2430]">
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <nav className="flex gap-1 overflow-x-auto md:flex-1 md:flex-col md:gap-0.5 md:overflow-visible">

@@ -16,29 +16,32 @@ import (
 
 // CategoryStore is the persistence surface the category handlers need.
 type CategoryStore interface {
-	ListCategories(ctx context.Context, userID string, limit, offset int) ([]store.Category, int64, error)
-	GetCategory(ctx context.Context, userID, id string) (store.Category, error)
-	CreateCategory(ctx context.Context, userID string, fields store.CategoryFields) (store.Category, error)
-	UpdateCategory(ctx context.Context, userID, id string, fields store.CategoryFields) (store.Category, error)
-	DeleteCategory(ctx context.Context, userID, id string) error
+	ListCategories(ctx context.Context, scope store.OwnerScope, limit, offset int) ([]store.Category, int64, error)
+	GetCategory(ctx context.Context, id string) (store.Category, error)
+	CreateCategory(ctx context.Context, scope store.OwnerScope, fields store.CategoryFields) (store.Category, error)
+	UpdateCategory(ctx context.Context, id string, scope store.OwnerScope, fields store.CategoryFields) (store.Category, error)
+	DeleteCategory(ctx context.Context, id string) error
 }
 
 // categoryInput mirrors CategoryInput from docs/assets/api.md.
 type categoryInput struct {
-	Name      *string               `json:"name"`
-	ParentID  optionalValue[string] `json:"parentId"`
-	OwnerType *string               `json:"ownerType"`
+	Name             *string               `json:"name"`
+	ParentID         optionalValue[string] `json:"parentId"`
+	OwnerType        *string               `json:"ownerType"`
+	OwnerUserID      optionalValue[string] `json:"ownerUserId"`
+	OwnerHouseholdID optionalValue[string] `json:"ownerHouseholdId"`
 }
 
-// ListCategories handles GET /api/v1/categories (personal scope only).
-func ListCategories(categories CategoryStore) gin.HandlerFunc {
+// ListCategories handles GET /api/v1/categories (personal or household scope).
+func ListCategories(categories CategoryStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
 			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
 			return
 		}
-		if !personalScopeOK(c, user) {
+		scope, ok := resolveListScope(c, user, members)
+		if !ok {
 			return
 		}
 
@@ -48,7 +51,7 @@ func ListCategories(categories CategoryStore) gin.HandlerFunc {
 			return
 		}
 
-		list, total, err := categories.ListCategories(c.Request.Context(), user.ID, limit, offset)
+		list, total, err := categories.ListCategories(c.Request.Context(), scope, limit, offset)
 		if err != nil {
 			categoryStoreError(c, err, "failed to list categories")
 			return
@@ -66,7 +69,7 @@ func ListCategories(categories CategoryStore) gin.HandlerFunc {
 }
 
 // CreateCategory handles POST /api/v1/categories.
-func CreateCategory(categories CategoryStore) gin.HandlerFunc {
+func CreateCategory(categories CategoryStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -79,9 +82,11 @@ func CreateCategory(categories CategoryStore) gin.HandlerFunc {
 			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", "invalid JSON body")
 			return
 		}
-		if in.OwnerType != nil && *in.OwnerType != "" && *in.OwnerType != "user" {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR",
-				"only personal categories (ownerType=user) are supported yet")
+
+		scope, ok := resolveWriteOwner(
+			c, user, nil, in.OwnerType, in.OwnerUserID, in.OwnerHouseholdID, members,
+		)
+		if !ok {
 			return
 		}
 
@@ -93,12 +98,12 @@ func CreateCategory(categories CategoryStore) gin.HandlerFunc {
 			Name:     strings.TrimSpace(*in.Name),
 			ParentID: optionalTrimmed(in.ParentID),
 		}
-		if err := validateCategoryInput(c, user.ID, "", fields, categories); err != nil {
+		if err := validateCategoryInput(c, scope, "", fields, categories); err != nil {
 			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
 
-		category, err := categories.CreateCategory(c.Request.Context(), user.ID, fields)
+		category, err := categories.CreateCategory(c.Request.Context(), scope, fields)
 		if err != nil {
 			categoryStoreError(c, err, "failed to create category")
 			return
@@ -108,7 +113,7 @@ func CreateCategory(categories CategoryStore) gin.HandlerFunc {
 }
 
 // UpdateCategory handles PATCH /api/v1/categories/:id.
-func UpdateCategory(categories CategoryStore) gin.HandlerFunc {
+func UpdateCategory(categories CategoryStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -126,17 +131,24 @@ func UpdateCategory(categories CategoryStore) gin.HandlerFunc {
 			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", "invalid JSON body")
 			return
 		}
-		if in.OwnerType != nil && *in.OwnerType != "" && *in.OwnerType != "user" {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR",
-				"only personal categories (ownerType=user) are supported yet")
-			return
-		}
 
-		existing, err := categories.GetCategory(c.Request.Context(), user.ID, id)
+		existing, err := categories.GetCategory(c.Request.Context(), id)
 		if err != nil {
 			categoryStoreError(c, err, "failed to load category")
 			return
 		}
+		existingScope := existing.OwnerScope()
+		if !authorizeManage(c, user.ID, existingScope, members, categoryNotFound) {
+			return
+		}
+
+		targetScope, ok := resolveWriteOwner(
+			c, user, &existingScope, in.OwnerType, in.OwnerUserID, in.OwnerHouseholdID, members,
+		)
+		if !ok {
+			return
+		}
+
 		fields := store.CategoryFields{
 			Name:     existing.Name,
 			ParentID: existing.ParentID,
@@ -147,12 +159,12 @@ func UpdateCategory(categories CategoryStore) gin.HandlerFunc {
 		if in.ParentID.Set {
 			fields.ParentID = trimmedPtr(in.ParentID.Value)
 		}
-		if err := validateCategoryInput(c, user.ID, id, fields, categories); err != nil {
+		if err := validateCategoryInput(c, targetScope, id, fields, categories); err != nil {
 			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
 
-		category, err := categories.UpdateCategory(c.Request.Context(), user.ID, id, fields)
+		category, err := categories.UpdateCategory(c.Request.Context(), id, targetScope, fields)
 		if err != nil {
 			categoryStoreError(c, err, "failed to update category")
 			return
@@ -162,7 +174,7 @@ func UpdateCategory(categories CategoryStore) gin.HandlerFunc {
 }
 
 // DeleteCategory handles DELETE /api/v1/categories/:id (soft delete).
-func DeleteCategory(categories CategoryStore) gin.HandlerFunc {
+func DeleteCategory(categories CategoryStore, members MembershipStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := middleware.UserFrom(c)
 		if !ok {
@@ -175,7 +187,16 @@ func DeleteCategory(categories CategoryStore) gin.HandlerFunc {
 			return
 		}
 
-		if err := categories.DeleteCategory(c.Request.Context(), user.ID, id); err != nil {
+		existing, err := categories.GetCategory(c.Request.Context(), id)
+		if err != nil {
+			categoryStoreError(c, err, "failed to load category")
+			return
+		}
+		if !authorizeManage(c, user.ID, existing.OwnerScope(), members, categoryNotFound) {
+			return
+		}
+
+		if err := categories.DeleteCategory(c.Request.Context(), id); err != nil {
 			categoryStoreError(c, err, "failed to delete category")
 			return
 		}
@@ -184,7 +205,7 @@ func DeleteCategory(categories CategoryStore) gin.HandlerFunc {
 }
 
 func validateCategoryInput(
-	c *gin.Context, userID, id string, fields store.CategoryFields, categories CategoryStore,
+	c *gin.Context, scope store.OwnerScope, id string, fields store.CategoryFields, categories CategoryStore,
 ) error {
 	if fields.Name == "" {
 		return errors.New("name is required")
@@ -201,12 +222,16 @@ func validateCategoryInput(
 	if !uuidPattern.MatchString(*fields.ParentID) {
 		return errors.New("parentId must be a UUID")
 	}
-	if _, err := categories.GetCategory(c.Request.Context(), userID, *fields.ParentID); err != nil {
+	parent, err := categories.GetCategory(c.Request.Context(), *fields.ParentID)
+	if err != nil {
 		if errors.Is(err, store.ErrCategoryNotFound) {
 			return errors.New("parentId not found or not accessible")
 		}
 		_ = c.Error(err)
 		return errors.New("failed to load parent category")
+	}
+	if parent.OwnerScope() != scope {
+		return errors.New("parentId not found or not accessible")
 	}
 	return nil
 }

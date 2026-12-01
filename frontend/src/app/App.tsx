@@ -7,6 +7,8 @@ import { AccountsPage } from '@/features/accounts/AccountsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { HomePage } from '@/features/home/HomePage'
+import { HouseholdsPage } from '@/features/households/HouseholdsPage'
+import { SpaceProvider } from '@/features/households/SpaceProvider'
 import { CategoriesPage } from '@/features/transactions/CategoriesPage'
 import { TransactionFormPage } from '@/features/transactions/TransactionFormPage'
 import { TransactionsPage } from '@/features/transactions/TransactionsPage'
@@ -28,7 +30,9 @@ export default function App() {
       <Route
         element={
           <RequireAuth>
-            <AppLayout />
+            <SpaceProvider>
+              <AppLayout />
+            </SpaceProvider>
           </RequireAuth>
         }
       >
@@ -42,6 +46,7 @@ export default function App() {
         <Route path="/transactions/:id/edit" element={<TransactionFormPage />} />
         <Route path="/transfers/new" element={<TransferFormPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
+        <Route path="/households" element={<HouseholdsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

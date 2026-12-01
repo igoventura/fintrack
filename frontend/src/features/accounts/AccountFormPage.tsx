@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { api, type AccountInput, type AccountType } from '@/lib/api'
+import { api, type AccountInput, type AccountType, type OwnerType } from '@/lib/api'
 import { accountTypeLabel, minorToInput, parseMoneyToMinor } from '@/lib/money'
+
+import { useSpace } from '@/features/households/SpaceContext'
 
 const ACCOUNT_TYPES: AccountType[] = [
   'checking',
@@ -25,6 +27,7 @@ interface FormState {
   accountNumber: string
   balance: string
   creditLimit: string
+  ownerKey: string
 }
 
 const EMPTY_FORM: FormState = {
@@ -35,18 +38,33 @@ const EMPTY_FORM: FormState = {
   accountNumber: '',
   balance: '',
   creditLimit: '',
+  ownerKey: 'user',
 }
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
 }
 
+function ownerKeyFrom(ownerType: OwnerType, ownerHouseholdId: string | null): string {
+  return ownerType === 'household' && ownerHouseholdId ? `household:${ownerHouseholdId}` : 'user'
+}
+
 export function AccountFormPage() {
   const { id } = useParams()
   const editing = Boolean(id)
   const navigate = useNavigate()
+  const { me, activeSpace, canManageSpace, manageableHouseholds, selectSpace } = useSpace()
 
-  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const defaultOwnerKey =
+    activeSpace.ownerType === 'household' && canManageSpace
+      ? `household:${activeSpace.ownerId}`
+      : 'user'
+
+  const [form, setForm] = useState<FormState>(() => ({
+    ...EMPTY_FORM,
+    ownerKey: editing ? 'user' : defaultOwnerKey,
+  }))
+  const [ownerTouched, setOwnerTouched] = useState(false)
   const [loading, setLoading] = useState(editing)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -65,6 +83,7 @@ export function AccountFormPage() {
           accountNumber: account.accountNumber ?? '',
           balance: minorToInput(account.balance),
           creditLimit: minorToInput(account.creditLimit),
+          ownerKey: ownerKeyFrom(account.ownerType, account.ownerHouseholdId),
         })
         setLoading(false)
       })
@@ -74,7 +93,10 @@ export function AccountFormPage() {
       })
   }, [id])
 
+  const effectiveOwnerKey = !editing && !ownerTouched ? defaultOwnerKey : form.ownerKey
+
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
+    if (key === 'ownerKey') setOwnerTouched(true)
     setForm((previous) => ({ ...previous, [key]: value }))
   }
 
@@ -113,6 +135,9 @@ export function AccountFormPage() {
       }
     }
 
+    const isHousehold = effectiveOwnerKey.startsWith('household:')
+    const targetHouseholdId = isHousehold ? effectiveOwnerKey.slice('household:'.length) : null
+
     const input: AccountInput = {
       name,
       type: form.type,
@@ -121,13 +146,20 @@ export function AccountFormPage() {
       accountNumber: form.accountNumber.trim() || null,
       balance,
       creditLimit,
-      ownerType: 'user',
+      ownerType: isHousehold ? 'household' : 'user',
+      ownerUserId: isHousehold ? null : (me?.id ?? null),
+      ownerHouseholdId: targetHouseholdId,
     }
 
     setSubmitting(true)
     try {
       const account =
         editing && id ? await api.accounts.update(id, input) : await api.accounts.create(input)
+      if (account.ownerType === 'household' && account.ownerHouseholdId) {
+        selectSpace('household', account.ownerHouseholdId)
+      } else if (me) {
+        selectSpace('user', me.id)
+      }
       navigate(`/accounts/${account.id}`)
     } catch (err) {
       setError(messageOf(err))
@@ -150,6 +182,15 @@ export function AccountFormPage() {
     )
   }
 
+  const ownerOptions = [
+    { key: 'user', label: 'Personal' },
+    ...manageableHouseholds.map((household) => ({
+      key: `household:${household.id}`,
+      label: `Shared · ${household.name}`,
+    })),
+  ]
+  const currentOwnerMissing = !ownerOptions.some((option) => option.key === effectiveOwnerKey)
+
   return (
     <div>
       <header className="mb-[18px]">
@@ -168,7 +209,7 @@ export function AccountFormPage() {
         <CardHeader>
           <CardTitle>Account details</CardTitle>
           <CardDescription>
-            Owner: Personal. Shared household accounts arrive in a later part.
+            Choose Personal or share this account with a household you own or administer.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -178,6 +219,7 @@ export function AccountFormPage() {
                 <Label htmlFor="name">Name</Label>
                 <Input
                   id="name"
+                  name="name"
                   required
                   value={form.name}
                   onChange={(event) => update('name', event.target.value)}
@@ -189,6 +231,7 @@ export function AccountFormPage() {
                 <Label htmlFor="type">Type</Label>
                 <select
                   id="type"
+                  name="type"
                   className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 md:text-sm dark:bg-input/30"
                   value={form.type}
                   onChange={(event) => update('type', event.target.value as AccountType)}
@@ -205,6 +248,7 @@ export function AccountFormPage() {
                 <Label htmlFor="currency">Currency</Label>
                 <Input
                   id="currency"
+                  name="currency"
                   value={form.currency}
                   onChange={(event) => update('currency', event.target.value.toUpperCase())}
                   maxLength={3}
@@ -216,6 +260,7 @@ export function AccountFormPage() {
                 <Label htmlFor="institution">Institution</Label>
                 <Input
                   id="institution"
+                  name="institution"
                   value={form.institution}
                   onChange={(event) => update('institution', event.target.value)}
                   disabled={submitting}
@@ -226,6 +271,7 @@ export function AccountFormPage() {
                 <Label htmlFor="accountNumber">Account number</Label>
                 <Input
                   id="accountNumber"
+                  name="accountNumber"
                   value={form.accountNumber}
                   onChange={(event) => update('accountNumber', event.target.value)}
                   disabled={submitting}
@@ -238,6 +284,7 @@ export function AccountFormPage() {
                 </Label>
                 <Input
                   id="balance"
+                  name="balance"
                   inputMode="decimal"
                   value={form.balance}
                   onChange={(event) => update('balance', event.target.value)}
@@ -250,6 +297,7 @@ export function AccountFormPage() {
                   <Label htmlFor="creditLimit">Credit limit</Label>
                   <Input
                     id="creditLimit"
+                    name="creditLimit"
                     inputMode="decimal"
                     value={form.creditLimit}
                     onChange={(event) => update('creditLimit', event.target.value)}
@@ -258,6 +306,31 @@ export function AccountFormPage() {
                   />
                 </div>
               ) : null}
+              <div className="space-y-1.5">
+                <Label htmlFor="owner">Owner</Label>
+                <select
+                  id="owner"
+                  name="owner"
+                  className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 md:text-sm dark:bg-input/30"
+                  value={effectiveOwnerKey}
+                  onChange={(event) => update('ownerKey', event.target.value)}
+                  disabled={submitting}
+                >
+                  {ownerOptions.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {option.label}
+                    </option>
+                  ))}
+                  {currentOwnerMissing ? (
+                    <option value={effectiveOwnerKey}>Shared household</option>
+                  ) : null}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {manageableHouseholds.length === 0
+                    ? 'Create a household on the Households page to share accounts.'
+                    : 'Shared accounts are visible to all members of the selected household.'}
+                </p>
+              </div>
             </div>
 
             {error ? (

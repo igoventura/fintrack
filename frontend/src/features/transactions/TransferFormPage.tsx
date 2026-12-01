@@ -8,6 +8,8 @@ import { Label } from '@/components/ui/label'
 import { api, type Account, type TransferInput } from '@/lib/api'
 import { parseMoneyToMinor } from '@/lib/money'
 
+import { useSpace } from '@/features/households/SpaceContext'
+
 interface FormState {
   fromAccountId: string
   toAccountId: string
@@ -31,7 +33,13 @@ const selectClass =
   'h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50'
 
 export function TransferFormPage() {
+  const { activeSpace } = useSpace()
+  return <TransferFormView key={activeSpace.key} />
+}
+
+function TransferFormView() {
   const navigate = useNavigate()
+  const { scopeQuery } = useSpace()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [form, setForm] = useState<FormState>({
     fromAccountId: '',
@@ -47,7 +55,7 @@ export function TransferFormPage() {
 
   useEffect(() => {
     api.accounts
-      .list({ limit: 200 })
+      .list({ ...scopeQuery, limit: 200 })
       .then((page) => {
         setAccounts(page.data)
         const first = page.data[0]
@@ -67,7 +75,7 @@ export function TransferFormPage() {
         setLoadError(messageOf(loadFailure))
         setLoading(false)
       })
-  }, [])
+  }, [scopeQuery])
 
   function updateFrom(accountId: string) {
     const source = accounts.find((account) => account.id === accountId)

@@ -16,6 +16,8 @@ import {
   type TxType,
 } from '@/lib/api'
 
+import { useSpace } from '@/features/households/SpaceContext'
+
 import { Amount, InstallmentBadge, TxStatusBadge, TxTypeBadge } from './display'
 
 const PAGE_SIZE = 10
@@ -56,6 +58,12 @@ const selectClass =
   'h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50'
 
 export function TransactionsPage() {
+  const { activeSpace } = useSpace()
+  return <TransactionsView key={activeSpace.key} />
+}
+
+function TransactionsView() {
+  const { activeSpace, scopeQuery } = useSpace()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
@@ -67,17 +75,21 @@ export function TransactionsPage() {
   const [actionError, setActionError] = useState<string | null>(null)
 
   useEffect(() => {
-    Promise.all([api.accounts.list({ limit: 200 }), api.categories.list({ limit: 200 })])
+    Promise.all([
+      api.accounts.list({ ...scopeQuery, limit: 200 }),
+      api.categories.list({ ...scopeQuery, limit: 200 }),
+    ])
       .then(([accountPage, categoryPage]) => {
         setAccounts(accountPage.data)
         setCategories(categoryPage.data)
       })
       .catch((error: unknown) => setActionError(messageOf(error)))
-  }, [])
+  }, [scopeQuery])
 
   const load = useCallback(() => {
     api.transactions
       .list({
+        ...scopeQuery,
         accountId: filters.accountId || undefined,
         type: (filters.type || undefined) as TxType | undefined,
         status: (filters.status || undefined) as TxStatus | undefined,
@@ -92,10 +104,10 @@ export function TransactionsPage() {
       .catch((error: unknown) => setState({ phase: 'error', message: messageOf(error) }))
 
     api.transactions
-      .list({ status: 'scheduled', limit: 100 })
+      .list({ ...scopeQuery, status: 'scheduled', limit: 100 })
       .then((data) => setUpcoming(data.data))
       .catch(() => setUpcoming([]))
-  }, [filters, page])
+  }, [filters, page, scopeQuery])
 
   useEffect(() => {
     load()
@@ -137,7 +149,9 @@ export function TransactionsPage() {
       <header className="mb-[18px]">
         <h1 className="text-[22px] font-semibold tracking-tight">Transactions</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Badge variant="secondary">Personal</Badge>
+          <Badge className="border-transparent bg-[#eef2ff] text-[#4f46e5]">
+            {activeSpace.label}
+          </Badge>
           <span>— filter, edit and delete.</span>
         </p>
       </header>

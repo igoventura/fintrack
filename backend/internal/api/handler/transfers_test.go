@@ -21,12 +21,12 @@ type fakeTransferAccounts struct {
 }
 
 func (f *fakeTransferAccounts) ListAccounts(
-	context.Context, string, int, int,
+	context.Context, store.OwnerScope, int, int,
 ) ([]store.Account, int64, error) {
 	return nil, 0, nil
 }
 
-func (f *fakeTransferAccounts) GetAccount(_ context.Context, _, id string) (store.Account, error) {
+func (f *fakeTransferAccounts) GetAccount(_ context.Context, id string) (store.Account, error) {
 	account, ok := f.accounts[id]
 	if !ok {
 		return store.Account{}, store.ErrAccountNotFound
@@ -35,23 +35,24 @@ func (f *fakeTransferAccounts) GetAccount(_ context.Context, _, id string) (stor
 }
 
 func (f *fakeTransferAccounts) CreateAccount(
-	context.Context, string, store.AccountFields,
+	context.Context, store.OwnerScope, store.AccountFields,
 ) (store.Account, error) {
 	return store.Account{}, nil
 }
 
 func (f *fakeTransferAccounts) UpdateAccount(
-	context.Context, string, string, store.AccountFields,
+	context.Context, string, store.OwnerScope, store.AccountFields,
 ) (store.Account, error) {
 	return store.Account{}, store.ErrAccountNotFound
 }
 
-func (f *fakeTransferAccounts) DeleteAccount(context.Context, string, string) error {
+func (f *fakeTransferAccounts) DeleteAccount(context.Context, string) error {
 	return store.ErrAccountNotFound
 }
 
 type fakeTransferStore struct {
 	err      error
+	owners   []store.OwnerScope
 	fields   store.TransferFields
 	userID   string
 	deleteID string
@@ -80,15 +81,30 @@ func (f *fakeTransferStore) CreateTransfer(
 	}, nil
 }
 
-func (f *fakeTransferStore) DeleteTransfer(_ context.Context, userID, id string) error {
+func (f *fakeTransferStore) GetTransferOwners(_ context.Context, _ string) ([]store.OwnerScope, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.owners != nil {
+		return f.owners, nil
+	}
+	return []store.OwnerScope{store.UserScope("u-1"), store.UserScope("u-1")}, nil
+}
+
+func (f *fakeTransferStore) DeleteTransfer(_ context.Context, id string) error {
 	f.deleteCalled = true
-	f.userID = userID
 	f.deleteID = id
 	return f.err
 }
 
 func testTransferRouter(
 	transfers TransferStore, accounts AccountStore, userID string,
+) *gin.Engine {
+	return testTransferRouterWithMembers(transfers, accounts, &fakeMembershipStore{}, userID)
+}
+
+func testTransferRouterWithMembers(
+	transfers TransferStore, accounts AccountStore, members MembershipStore, userID string,
 ) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -99,15 +115,16 @@ func testTransferRouter(
 		}
 		c.Next()
 	})
-	r.POST("/transfers", CreateTransfer(transfers, accounts))
-	r.DELETE("/transfers/:id", DeleteTransfer(transfers))
+	r.POST("/transfers", CreateTransfer(transfers, accounts, members))
+	r.DELETE("/transfers/:id", DeleteTransfer(transfers, members))
 	return r
 }
 
 func transferAccounts() *fakeTransferAccounts {
+	owner := "u-1"
 	return &fakeTransferAccounts{accounts: map[string]store.Account{
-		testAccountID:      {ID: testAccountID, Name: "Checking", Currency: "BRL"},
-		testOtherAccountID: {ID: testOtherAccountID, Name: "Savings", Currency: "BRL"},
+		testAccountID:      {ID: testAccountID, Name: "Checking", Currency: "BRL", OwnerType: "user", OwnerUserID: &owner},
+		testOtherAccountID: {ID: testOtherAccountID, Name: "Savings", Currency: "BRL", OwnerType: "user", OwnerUserID: &owner},
 	}}
 }
 
@@ -148,9 +165,10 @@ func TestCreateTransferValidation(t *testing.T) {
 }
 
 func TestCreateTransferRejectsMismatchedCurrencies(t *testing.T) {
+	owner := "u-1"
 	accounts := transferAccounts()
 	accounts.accounts[testOtherAccountID] = store.Account{
-		ID: testOtherAccountID, Name: "Dollar", Currency: "USD",
+		ID: testOtherAccountID, Name: "Dollar", Currency: "USD", OwnerType: "user", OwnerUserID: &owner,
 	}
 	fake := &fakeTransferStore{}
 	r := testTransferRouter(fake, accounts, "u-1")
@@ -201,8 +219,8 @@ func TestDeleteTransferScopes(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
 	}
-	if fake.userID != "u-1" || fake.deleteID != testTransferID {
-		t.Errorf("delete = %q/%q", fake.userID, fake.deleteID)
+	if fake.deleteID != testTransferID {
+		t.Errorf("delete = %q, want %s", fake.deleteID, testTransferID)
 	}
 }
 

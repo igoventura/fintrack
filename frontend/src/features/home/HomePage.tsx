@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, type Account, type Category, type Transaction, type User } from '@/lib/api'
 
+import { useSpace } from '@/features/households/SpaceContext'
 import { Amount, InstallmentBadge, TxStatusBadge } from '@/features/transactions/display'
 
 type Phase<T> =
@@ -23,16 +24,19 @@ function messageOf(error: unknown): string {
 }
 
 export function HomePage() {
+  const { activeSpace, canManageSpace, scopeQuery } = useSpace()
   const [state, setState] = useState<Phase<DashboardData>>({ phase: 'loading' })
 
   useEffect(() => {
+    let active = true
     Promise.all([
       api.me(),
-      api.accounts.list({ limit: 200 }),
-      api.transactions.list({ limit: 100, includeScheduled: true }),
-      api.categories.list({ limit: 200 }),
+      api.accounts.list({ ...scopeQuery, limit: 200 }),
+      api.transactions.list({ ...scopeQuery, limit: 100, includeScheduled: true }),
+      api.categories.list({ ...scopeQuery, limit: 200 }),
     ])
-      .then(([me, accountPage, transactionPage, categoryPage]) =>
+      .then(([me, accountPage, transactionPage, categoryPage]) => {
+        if (!active) return
         setState({
           phase: 'ok',
           data: {
@@ -41,10 +45,16 @@ export function HomePage() {
             transactions: transactionPage.data,
             categories: categoryPage.data,
           },
-        }),
-      )
-      .catch((error: unknown) => setState({ phase: 'error', message: messageOf(error) }))
-  }, [])
+        })
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setState({ phase: 'error', message: messageOf(error) })
+      })
+    return () => {
+      active = false
+    }
+  }, [scopeQuery])
 
   if (state.phase === 'loading') {
     return <p className="text-sm text-muted-foreground">Loading dashboard…</p>
@@ -78,7 +88,9 @@ export function HomePage() {
         <h1 className="text-[22px] font-semibold tracking-tight">Dashboard</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span>Welcome back, {me.displayName || me.email}.</span>
-          <Badge variant="secondary">Personal</Badge>
+          <Badge className="border-transparent bg-[#eef2ff] text-[#4f46e5]">
+            {activeSpace.label}
+          </Badge>
         </p>
       </header>
 
@@ -114,9 +126,20 @@ export function HomePage() {
         <Button asChild size="lg" variant="outline">
           <Link to="/transfers/new">New transfer</Link>
         </Button>
-        <Button asChild size="lg" variant="outline">
-          <Link to="/accounts/new">Add account</Link>
-        </Button>
+        {canManageSpace ? (
+          <Button asChild size="lg" variant="outline">
+            <Link to="/accounts/new">Add account</Link>
+          </Button>
+        ) : (
+          <Button
+            size="lg"
+            variant="outline"
+            disabled
+            title="Only household owners and admins can add shared accounts"
+          >
+            Add account
+          </Button>
+        )}
         <Button size="lg" variant="outline" disabled title="Bank connections arrive in Part 05">
           Connect bank
         </Button>

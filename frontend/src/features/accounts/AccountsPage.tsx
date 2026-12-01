@@ -7,6 +7,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { api, type Account } from '@/lib/api'
 import { accountTypeLabel, formatMoney } from '@/lib/money'
 
+import { useSpace } from '@/features/households/SpaceContext'
+
 type Phase<T> =
   { phase: 'loading' } | { phase: 'ok'; data: T } | { phase: 'error'; message: string }
 
@@ -19,6 +21,7 @@ function statusVariant(status: Account['status']) {
 }
 
 export function AccountsPage() {
+  const { activeSpace, canManageSpace, scopeQuery } = useSpace()
   const [state, setState] = useState<Phase<Account[]>>({ phase: 'loading' })
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const [pendingId, setPendingId] = useState<string | null>(null)
@@ -26,10 +29,10 @@ export function AccountsPage() {
 
   const load = useCallback(() => {
     api.accounts
-      .list()
+      .list({ ...scopeQuery, limit: 200 })
       .then((page) => setState({ phase: 'ok', data: page.data }))
       .catch((error: unknown) => setState({ phase: 'error', message: messageOf(error) }))
-  }, [])
+  }, [scopeQuery])
 
   useEffect(() => {
     load()
@@ -58,15 +61,32 @@ export function AccountsPage() {
       <header className="mb-[18px]">
         <h1 className="text-[22px] font-semibold tracking-tight">Accounts</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Badge variant="secondary">Personal</Badge>
+          <Badge className="border-transparent bg-[#eef2ff] text-[#4f46e5]">
+            {activeSpace.label}
+          </Badge>
           <span>— accounts in your selected space.</span>
         </p>
       </header>
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Button asChild size="lg">
-          <Link to="/accounts/new">New account</Link>
-        </Button>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {canManageSpace ? (
+          <Button asChild size="lg">
+            <Link to="/accounts/new">New account</Link>
+          </Button>
+        ) : (
+          <>
+            <Button
+              size="lg"
+              disabled
+              title="Only household owners and admins can manage shared accounts"
+            >
+              New account
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Only household owners and admins can add, edit or delete shared accounts.
+            </span>
+          </>
+        )}
       </div>
 
       {actionError ? (
@@ -90,11 +110,14 @@ export function AccountsPage() {
         <Card>
           <CardContent className="space-y-3 pt-0">
             <p className="text-sm text-muted-foreground">
-              No accounts yet. Add a checking account or a credit card to get started.
+              No accounts yet in this space.
+              {canManageSpace ? ' Add a checking account or a credit card to get started.' : ''}
             </p>
-            <Button asChild>
-              <Link to="/accounts/new">Add your first account</Link>
-            </Button>
+            {canManageSpace ? (
+              <Button asChild>
+                <Link to="/accounts/new">Add your first account</Link>
+              </Button>
+            ) : null}
           </CardContent>
         </Card>
       ) : (
@@ -139,7 +162,7 @@ export function AccountsPage() {
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center justify-end gap-1">
-                      {confirmingId === account.id ? (
+                      {!canManageSpace ? null : confirmingId === account.id ? (
                         <>
                           <span className="text-xs text-muted-foreground">Delete?</span>
                           <Button
@@ -167,6 +190,7 @@ export function AccountsPage() {
                           <Button
                             size="sm"
                             variant="ghost"
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => {
                               setActionError(null)
                               setConfirmingId(account.id)

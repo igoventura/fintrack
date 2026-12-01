@@ -18,7 +18,7 @@ type fakeCategoryStore struct {
 	getCat   store.Category
 	err      error
 	fields   store.CategoryFields
-	userID   string
+	scope    store.OwnerScope
 	getID    string
 	updateID string
 	deleteID string
@@ -33,18 +33,17 @@ type fakeCategoryStore struct {
 }
 
 func (f *fakeCategoryStore) ListCategories(
-	_ context.Context, userID string, limit, offset int,
+	_ context.Context, scope store.OwnerScope, limit, offset int,
 ) ([]store.Category, int64, error) {
 	f.listCalled = true
-	f.userID = userID
+	f.scope = scope
 	f.limit = limit
 	f.offset = offset
 	return f.list, f.total, f.err
 }
 
-func (f *fakeCategoryStore) GetCategory(_ context.Context, userID, id string) (store.Category, error) {
+func (f *fakeCategoryStore) GetCategory(_ context.Context, id string) (store.Category, error) {
 	f.getCalled = true
-	f.userID = userID
 	f.getID = id
 	if f.err != nil {
 		return store.Category{}, f.err
@@ -53,52 +52,59 @@ func (f *fakeCategoryStore) GetCategory(_ context.Context, userID, id string) (s
 }
 
 func (f *fakeCategoryStore) CreateCategory(
-	_ context.Context, userID string, fields store.CategoryFields,
+	_ context.Context, scope store.OwnerScope, fields store.CategoryFields,
 ) (store.Category, error) {
 	f.createCalled = true
-	f.userID = userID
+	f.scope = scope
 	f.fields = fields
 	if f.err != nil {
 		return store.Category{}, f.err
 	}
-	owner := userID
+	ownerType, ownerUserID, ownerHouseholdID := scope.OwnerColumns()
 	return store.Category{
-		ID:          testCategoryID,
-		Name:        fields.Name,
-		ParentID:    fields.ParentID,
-		OwnerType:   "user",
-		OwnerUserID: &owner,
+		ID:               testCategoryID,
+		Name:             fields.Name,
+		ParentID:         fields.ParentID,
+		OwnerType:        ownerType,
+		OwnerUserID:      ownerUserID,
+		OwnerHouseholdID: ownerHouseholdID,
 	}, nil
 }
 
 func (f *fakeCategoryStore) UpdateCategory(
-	_ context.Context, userID, id string, fields store.CategoryFields,
+	_ context.Context, id string, scope store.OwnerScope, fields store.CategoryFields,
 ) (store.Category, error) {
 	f.updateCalled = true
-	f.userID = userID
+	f.scope = scope
 	f.updateID = id
 	f.fields = fields
 	if f.err != nil {
 		return store.Category{}, f.err
 	}
-	owner := userID
+	ownerType, ownerUserID, ownerHouseholdID := scope.OwnerColumns()
 	return store.Category{
-		ID:          id,
-		Name:        fields.Name,
-		ParentID:    fields.ParentID,
-		OwnerType:   "user",
-		OwnerUserID: &owner,
+		ID:               id,
+		Name:             fields.Name,
+		ParentID:         fields.ParentID,
+		OwnerType:        ownerType,
+		OwnerUserID:      ownerUserID,
+		OwnerHouseholdID: ownerHouseholdID,
 	}, nil
 }
 
-func (f *fakeCategoryStore) DeleteCategory(_ context.Context, userID, id string) error {
+func (f *fakeCategoryStore) DeleteCategory(_ context.Context, id string) error {
 	f.deleteCalled = true
-	f.userID = userID
 	f.deleteID = id
 	return f.err
 }
 
 func testCategoryRouter(categories CategoryStore, userID string) *gin.Engine {
+	return testCategoryRouterWithMembers(categories, &fakeMembershipStore{}, userID)
+}
+
+func testCategoryRouterWithMembers(
+	categories CategoryStore, members MembershipStore, userID string,
+) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -108,10 +114,10 @@ func testCategoryRouter(categories CategoryStore, userID string) *gin.Engine {
 		}
 		c.Next()
 	})
-	r.GET("/categories", ListCategories(categories))
-	r.POST("/categories", CreateCategory(categories))
-	r.PATCH("/categories/:id", UpdateCategory(categories))
-	r.DELETE("/categories/:id", DeleteCategory(categories))
+	r.GET("/categories", ListCategories(categories, members))
+	r.POST("/categories", CreateCategory(categories, members))
+	r.PATCH("/categories/:id", UpdateCategory(categories, members))
+	r.DELETE("/categories/:id", DeleteCategory(categories, members))
 	return r
 }
 
@@ -124,8 +130,8 @@ func TestListCategoriesScopesToCaller(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
 	}
-	if fake.userID != "u-1" || fake.limit != 25 || fake.offset != 5 {
-		t.Errorf("list = %q %d/%d", fake.userID, fake.limit, fake.offset)
+	if fake.scope != store.UserScope("u-1") || fake.limit != 25 || fake.offset != 5 {
+		t.Errorf("list = %+v %d/%d", fake.scope, fake.limit, fake.offset)
 	}
 
 	var body struct {
@@ -163,7 +169,7 @@ func TestCreateCategoryValidation(t *testing.T) {
 	}{
 		{"missing name", `{}`},
 		{"blank name", `{"name":"   "}`},
-		{"household owner", `{"name":"Food","ownerType":"household"}`},
+		{"household missing id", `{"name":"Food","ownerType":"household"}`},
 		{"malformed parent", `{"name":"Food","parentId":"nope"}`},
 	}
 
@@ -193,8 +199,8 @@ func TestCreateCategoryOwnsWithCaller(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201 (body %s)", rec.Code, rec.Body.String())
 	}
-	if fake.createCalled != true || fake.userID != "u-1" || fake.fields.Name != "Groceries" {
-		t.Errorf("create = %v %q %+v", fake.createCalled, fake.userID, fake.fields)
+	if !fake.createCalled || fake.scope != store.UserScope("u-1") || fake.fields.Name != "Groceries" {
+		t.Errorf("create = %v %+v %+v", fake.createCalled, fake.scope, fake.fields)
 	}
 
 	var body store.Category
@@ -222,9 +228,11 @@ func TestCreateCategoryRejectsForeignParent(t *testing.T) {
 }
 
 func TestUpdateCategoryMergesAndClearsParent(t *testing.T) {
+	owner := "u-1"
 	fake := &fakeCategoryStore{
 		getCat: store.Category{
-			ID: testCategoryID, Name: "Food", ParentID: strPtr("parent-1"), OwnerType: "user",
+			ID: testCategoryID, Name: "Food", ParentID: strPtr("parent-1"),
+			OwnerType: "user", OwnerUserID: &owner,
 		},
 	}
 	r := testCategoryRouter(fake, "u-1")
@@ -235,8 +243,8 @@ func TestUpdateCategoryMergesAndClearsParent(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
 	}
-	if fake.updateID != testCategoryID || fake.userID != "u-1" {
-		t.Errorf("update = %q/%q", fake.userID, fake.updateID)
+	if fake.updateID != testCategoryID || fake.scope != store.UserScope("u-1") {
+		t.Errorf("update = %+v/%q", fake.scope, fake.updateID)
 	}
 	if fake.fields.Name != "Dining" || fake.fields.ParentID != nil {
 		t.Errorf("fields = %+v", fake.fields)
@@ -244,8 +252,9 @@ func TestUpdateCategoryMergesAndClearsParent(t *testing.T) {
 }
 
 func TestUpdateCategoryRejectsSelfParent(t *testing.T) {
+	owner := "u-1"
 	fake := &fakeCategoryStore{
-		getCat: store.Category{ID: testCategoryID, Name: "Food", OwnerType: "user"},
+		getCat: store.Category{ID: testCategoryID, Name: "Food", OwnerType: "user", OwnerUserID: &owner},
 	}
 	r := testCategoryRouter(fake, "u-1")
 
@@ -275,7 +284,10 @@ func TestUpdateCategoryNotFound(t *testing.T) {
 }
 
 func TestDeleteCategoryScopes(t *testing.T) {
-	fake := &fakeCategoryStore{}
+	owner := "u-1"
+	fake := &fakeCategoryStore{
+		getCat: store.Category{ID: testCategoryID, OwnerType: "user", OwnerUserID: &owner},
+	}
 	r := testCategoryRouter(fake, "u-1")
 
 	rec := do(t, r, http.MethodDelete, "/categories/"+testCategoryID, "")
@@ -283,8 +295,8 @@ func TestDeleteCategoryScopes(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
 	}
-	if fake.userID != "u-1" || fake.deleteID != testCategoryID {
-		t.Errorf("delete = %q/%q", fake.userID, fake.deleteID)
+	if fake.deleteID != testCategoryID {
+		t.Errorf("delete = %q", fake.deleteID)
 	}
 }
 
