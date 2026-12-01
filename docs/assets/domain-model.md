@@ -51,7 +51,7 @@ net position); sync negates Pluggy's positive outstanding balance.
 
 `account_id`, `amount` (signed minor units), `currency`, `date`, `description`, `category_id`,
 `type` (`income`/`expense`/`transfer`), `status` (`pending`/`posted`/`scheduled`), `source`
-(`manual`/`pluggy`/`system`), `external_id` (Pluggy id), `posted_at`, `created_by`, `note`, `tags`.
+(`manual`/`synced`/`system`), `external_id` (provider id), `posted_at`, `created_by`, `note`, `tags`.
 Credit-card installments also carry `installment_number`, `installment_total`,
 `installment_total_amount`, `external_bill_id`, and an optional `installment_group_id`.
 
@@ -87,7 +87,7 @@ resource and are excluded from reconciliation matching except for an exact exter
 
 - **FR-1 Auth** — Google sign-in via Supabase; backend verifies JWT and auto-provisions the user.
 - **FR-2 Accounts** — CRUD; credit cards = `type=credit_card` + `credit_limit` plus read-only
-  Pluggy credit fields; pluggy accounts marked `source=pluggy`.
+  Pluggy credit fields; synced accounts carry `source=synced`.
 - **FR-3 Transactions** — manual CRUD with filters (account/date/category/type/status) and
   pagination; installment metadata + `3/12` display; scheduled/future rows; transfers.
 - **FR-4 Households** — CRUD, membership (direct-add by email in v1, roles, remove), shared accounts

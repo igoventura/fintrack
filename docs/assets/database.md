@@ -69,7 +69,7 @@ touching persistence.
 | owner_type | text | `user`/`household` |
 | owner_user_id | uuid fk → users.id null | when owner_type = user |
 | owner_household_id | uuid fk → households.id null | when owner_type = household |
-| source | text | `manual`/`pluggy` |
+| source | text | `manual`/`synced` |
 | external_account_id | text null | provider account id (sync natural key) |
 | status | text | `active`/`closed`/`archived` |
 | deleted_at | timestamptz null | |
@@ -117,7 +117,7 @@ Constraints:
 | balance | bigint | current value (minor units) |
 | currency | char(3) | |
 | status | text | `active`/`redeemed` |
-| source | text | `pluggy` in v1 (manual reserved for later) |
+| source | text | `synced` in v1 (manual reserved for later) |
 | external_id | text null | Pluggy investment id |
 | connection_id | uuid fk → connections.id null | added by part 05; sync traceability |
 | deleted_at | timestamptz null | |
@@ -140,7 +140,7 @@ Constraints: exactly one owner column set (as `accounts`). Partial unique index
 | category_id | uuid fk → categories.id null | |
 | type | text | `income`/`expense`/`transfer` |
 | status | text | `pending`/`posted`/`scheduled` |
-| source | text | `manual`/`pluggy`/`system` |
+| source | text | `manual`/`synced`/`system` |
 | external_id | text null | Pluggy transaction id |
 | posted_at | timestamptz null | actual posting time (scheduled/pending → posted) |
 | created_by | uuid fk → users.id null | manual creator (audit) |
@@ -155,7 +155,7 @@ Constraints: exactly one owner column set (as `accounts`). Partial unique index
 | created_at / updated_at | timestamptz | |
 
 Constraints:
-- Partial unique index `(account_id, external_id)` where `source='pluggy' AND external_id IS NOT NULL AND deleted_at IS NULL`.
+- Partial unique index `(account_id, external_id)` where `source='synced' AND external_id IS NOT NULL AND deleted_at IS NULL`.
 - Index `(account_id, date)`; partial index `(installment_group_id)` where not null.
 - `status` CHECK: `pending`/`posted`/`scheduled`; `type` CHECK: `income`/`expense`/`transfer`.
 - Installment CHECK: `installment_number > 0`, `installment_total > 0`,

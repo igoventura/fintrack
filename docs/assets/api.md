@@ -155,7 +155,7 @@ POST   /api/v1/reconcile/unignore
   "categoryId": "c2",
   "type": "expense",
   "status": "posted",
-  "source": "pluggy",
+  "source": "synced",
   "externalId": "px1",
   "postedAt": "2026-11-27T12:00:00Z",
   "createdBy": null,
@@ -168,7 +168,7 @@ POST   /api/v1/reconcile/unignore
 - `type`: `income` | `expense` | `transfer`.
 - `status`: `pending` | `posted` | `scheduled`. Scheduled rows use `date` as the scheduled date and
   are excluded from balances/spend/reconciliation until posted.
-- `source`: `manual` | `pluggy` | `system`.
+- `source`: `manual` | `synced` | `system`.
 - `installment` (credit cards only, otherwise null):
 
 ```json
@@ -222,7 +222,7 @@ POST   /api/v1/reconcile/unignore
   "ownerType": "user",
   "ownerUserId": "u1",
   "ownerHouseholdId": null,
-  "source": "pluggy",
+  "source": "synced",
   "externalId": "inv5"
 }
 ```

@@ -16,7 +16,7 @@ Match imported transactions against manual entries and dedupe.
 
 ## Inputs (preconditions)
 
-- Part 05 done: synced transactions exist with `source='pluggy'` + `external_id`.
+- Part 05 done: synced transactions exist with `source='synced'` + `external_id`.
 
 ## Outputs (contracts)
 

@@ -364,7 +364,7 @@ async function renderAccounts() {
                 <td>${badge(a.type, a.type)}</td>
                 <td>${esc(a.currency)}</td>
                 <td class="num">${moneySpan(a.balance || 0, a.currency)}</td>
-                <td>${badge(a.source === 'pluggy' ? 'Synced' : 'Manual', a.source === 'pluggy' ? 'synced' : 'manual')}</td>
+                <td>${badge(a.source === 'synced' ? 'Synced' : 'Manual', a.source === 'synced' ? 'synced' : 'manual')}</td>
                 <td>${badge(a.status, a.status)}</td>
                 <td class="actions">
                   <button class="btn btn-sm btn-ghost" data-action="account-edit" data-id="${a.id}">Edit</button>

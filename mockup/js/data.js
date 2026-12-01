@@ -52,7 +52,7 @@ const seed = {
     { id: 'a1', name: 'Checking', type: 'checking', currency: 'BRL', institution: 'Nubank',
       accountNumber: '•••• 1234', creditLimit: null, creditCard: null, balance: 125000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'pluggy', externalAccountId: 'pa1', connectionId: 'conn1', status: 'active' },
+      source: 'synced', externalAccountId: 'pa1', connectionId: 'conn1', status: 'active' },
     { id: 'a2', name: 'Credit Card', type: 'credit_card', currency: 'BRL', institution: 'Nubank',
       accountNumber: '•••• 5678', creditLimit: 500000, creditCard: null, balance: -80000,
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
@@ -72,7 +72,7 @@ const seed = {
         dueDate: '2026-12-10', closeDate: '2026-12-03', minimumPayment: 9000,
       },
       ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null,
-      source: 'pluggy', externalAccountId: 'pa2', connectionId: 'conn1', status: 'active' },
+      source: 'synced', externalAccountId: 'pa2', connectionId: 'conn1', status: 'active' },
   ],
   categories: [
     { id: 'c1', name: 'Salary', parentId: null, ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null },
@@ -84,32 +84,32 @@ const seed = {
     { id: 'v1', type: 'SECURITY', subtype: 'PGBL', name: 'ITAU Sandbox previdencia', code: null, isin: null,
       issuer: 'ITAU UNIBANCO ASSET MANAGEMENT LTDA', institution: 'Itaú', quantity: null,
       amount: 172042, balance: 1172042, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv1',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'synced', externalId: 'inv1',
       connectionId: 'conn1' },
     { id: 'v2', type: 'SECURITY', subtype: 'RETIREMENT', name: 'Aurora Previdencia', code: null, isin: null,
       issuer: 'Banco Aurora', institution: 'Aurora', quantity: null,
       amount: 100000, balance: 135939, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv2',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'synced', externalId: 'inv2',
       connectionId: 'conn1' },
     { id: 'v3', type: 'MUTUAL_FUND', subtype: 'INVESTMENT_FUND', name: 'Fondo de Investimento Premium', code: null, isin: null,
       issuer: null, institution: null, quantity: 3,
       amount: 150000, balance: 135939, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv3',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'synced', externalId: 'inv3',
       connectionId: 'conn1' },
     { id: 'v4', type: 'FIXED_INCOME', subtype: 'CDB', name: 'CDR', code: null, isin: null,
       issuer: 'Banco Aurora', institution: null, quantity: null,
       amount: 200000, balance: 200000, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv4',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'synced', externalId: 'inv4',
       connectionId: 'conn1' },
     { id: 'v5', type: 'ETF', subtype: 'ETF', name: 'ISUS11 STOCK', code: 'ISUS11', isin: '123456789',
       issuer: null, institution: null, quantity: 1,
       amount: 200000, balance: 200000, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv5',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'synced', externalId: 'inv5',
       connectionId: 'conn1' },
     { id: 'v6', type: 'EQUITY', subtype: 'REAL_ESTATE_FUND', name: 'GGRC11', code: 'GGRC11', isin: 'BRGGRCCTF002',
       issuer: 'GGR COVEPI RENDA FDO INV IMOB', institution: null, quantity: 1,
       amount: 11840, balance: 11840, currency: 'BRL', status: 'active',
-      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'pluggy', externalId: 'inv6',
+      ownerType: 'user', ownerUserId: 'u1', ownerHouseholdId: null, source: 'synced', externalId: 'inv6',
       connectionId: 'conn1' },
   ],
   transactions: [
@@ -119,11 +119,11 @@ const seed = {
       installment: null, note: null, tags: ['work'] },
     { id: 't2', accountId: 'a2', amount: -12000, currency: 'BRL', date: '2026-11-27',
       description: 'Supermarket', categoryId: 'c2', type: 'expense', status: 'posted',
-      source: 'pluggy', externalId: 'px1', postedAt: '2026-11-27T18:00:00Z', createdBy: null,
+      source: 'synced', externalId: 'px1', postedAt: '2026-11-27T18:00:00Z', createdBy: null,
       installment: null, note: null, tags: [] },
     { id: 't3', accountId: 'a3', amount: -4500, currency: 'BRL', date: '2026-11-26',
       description: 'Bus pass', categoryId: 'c3', type: 'expense', status: 'posted',
-      source: 'pluggy', externalId: 'px2', postedAt: '2026-11-26T08:00:00Z', createdBy: null,
+      source: 'synced', externalId: 'px2', postedAt: '2026-11-26T08:00:00Z', createdBy: null,
       installment: null, note: null, tags: [] },
     { id: 't4', accountId: 'a2', amount: -12000, currency: 'BRL', date: '2026-11-27',
       description: 'Supermarket', categoryId: 'c2', type: 'expense', status: 'posted',
@@ -131,7 +131,7 @@ const seed = {
       installment: null, note: 'typed by hand', tags: [] },
     { id: 't5', accountId: 'a2', amount: -8900, currency: 'BRL', date: '2026-11-25',
       description: 'Restaurant', categoryId: 'c4', type: 'expense', status: 'posted',
-      source: 'pluggy', externalId: 'px3', postedAt: '2026-11-25T22:00:00Z', createdBy: null,
+      source: 'synced', externalId: 'px3', postedAt: '2026-11-25T22:00:00Z', createdBy: null,
       installment: null, note: null, tags: [] },
     { id: 't6', accountId: 'a3', amount: -4500, currency: 'BRL', date: '2026-11-26',
       description: 'Bus', categoryId: 'c3', type: 'expense', status: 'posted',
@@ -143,7 +143,7 @@ const seed = {
       installment: null, note: 'upcoming', tags: ['home'] },
     { id: 't8', accountId: 'a5', amount: -12000, currency: 'BRL', date: '2026-11-27',
       description: 'Laptop', categoryId: null, type: 'expense', status: 'posted',
-      source: 'pluggy', externalId: 'px4', postedAt: '2026-11-27T10:00:00Z', createdBy: null,
+      source: 'synced', externalId: 'px4', postedAt: '2026-11-27T10:00:00Z', createdBy: null,
       installment: { number: 3, total: 12, totalAmount: 144000, groupId: 'buy-laptop', billId: 'bill-1' },
       note: null, tags: [] },
     { id: 't9', accountId: 'a1', amount: -50000, currency: 'BRL', date: '2026-11-20',
@@ -269,7 +269,7 @@ function importSynced(institution, n = 2, conn = null) {
   // ensure every account in the institution exists (idempotent by name + institution)
   const accountIds = spec.accounts.map((sa) => {
     let account = db.accounts.find(
-      (a) => a.source === 'pluggy' && a.institution === institution && a.name === sa.name
+      (a) => a.source === 'synced' && a.institution === institution && a.name === sa.name
     );
     if (!account) {
       account = {
@@ -285,7 +285,7 @@ function importSynced(institution, n = 2, conn = null) {
         ownerType,
         ownerUserId,
         ownerHouseholdId,
-        source: 'pluggy',
+        source: 'synced',
         externalAccountId: uid(),
         connectionId,
         status: 'active',
@@ -314,7 +314,7 @@ function importSynced(institution, n = 2, conn = null) {
       categoryId: null,
       type: t.type,
       status,
-      source: 'pluggy',
+      source: 'synced',
       externalId: uid(),
       postedAt: status === 'posted' ? new Date().toISOString() : null,
       createdBy: null,
@@ -584,7 +584,7 @@ const store = {
     const referenced = new Set(db.matches.map((m) => m.syncedTransactionId));
     return {
       data: db.transactions.filter((t) =>
-        t.source === 'pluggy' &&
+        t.source === 'synced' &&
         t.status !== 'scheduled' &&
         t.type !== 'transfer' &&
         !referenced.has(t.id)

@@ -18,11 +18,11 @@ Attempt in order; first hit wins.
 3. **Amount + description** — same amount, description similarity (normalize + edit distance)
    above threshold. Produces a **suggestion** (status `suggested`, method `description`) requiring
    user confirmation.
-4. **Unmatched** — the synced transaction stays as a normal `source = pluggy` transaction and is
+4. **Unmatched** - the synced transaction stays as a normal `source = synced` transaction and is
    listed by `GET /reconcile/unmatched`; no `reconciliation_matches` row is created until the user
    matches or ignores it.
 
-**Scope:** only `source='pluggy'` transactions with `status='posted'` participate. `scheduled`
+**Scope:** only `source='synced'` transactions with `status='posted'` participate. `scheduled`
 rows are skipped until they post. `type='transfer'` transactions are excluded except for the exact
 external-id rule (rule 1).
 
