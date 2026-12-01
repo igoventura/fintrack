@@ -5,3 +5,97 @@ go = "1.27.4"
 bun = "1.4.5"
 supabase = "3.4.0"
 golangci-lint = "2.15.0"
+
+# --- Local dev ---------------------------------------------------------------
+# `mise run dev` creates .env on first use, starts Supabase, then runs the Go
+# API and Vite with host-side (127.0.0.1) connection settings.
+
+[tasks.dev]
+description = "Start Supabase + Go API + Vite (host-native, hot reload)"
+run = "bun scripts/dev.ts"
+
+[tasks."dev:docker"]
+description = "Start Supabase + the docker compose stack (rebuilds images)"
+run = "bun scripts/dev.ts --docker"
+
+[tasks.stop]
+description = "Stop docker compose and the local Supabase stack"
+run = "bun scripts/dev.ts --stop"
+
+[tasks.backend]
+description = "Run only the Go API (starts Supabase unless --no-supabase)"
+run = "bun scripts/dev.ts --backend-only"
+
+[tasks.frontend]
+description = "Run only the Vite dev server (starts Supabase unless --no-supabase)"
+run = "bun scripts/dev.ts --frontend-only"
+
+# --- Local Supabase ----------------------------------------------------------
+
+[tasks."db:start"]
+description = "Start local Supabase (Postgres + Auth); use -x studio on Windows/RD2"
+run = "bun scripts/dev.ts --db-start"
+
+[tasks."db:stop"]
+description = "Stop local Supabase"
+run = "bun scripts/dev.ts --db-stop"
+
+[tasks."db:status"]
+description = "Show local Supabase URLs and keys"
+run = "supabase status"
+
+[tasks."env:init"]
+description = "Create .env from .env.example and fill the Supabase publishable key"
+run = "bun scripts/dev.ts --env-init"
+
+# --- Quality checks ----------------------------------------------------------
+
+[tasks."test:backend"]
+description = "Run Go tests"
+dir = "backend"
+run = "go test ./..."
+
+[tasks.test]
+description = "Run backend tests"
+depends = ["test:backend"]
+
+[tasks."lint:backend"]
+description = "Run golangci-lint"
+dir = "backend"
+run = "golangci-lint run ./..."
+
+[tasks."lint:frontend"]
+description = "Run ESLint"
+dir = "frontend"
+run = "bun run lint"
+
+[tasks.lint]
+description = "Run backend and frontend linters"
+depends = ["lint:backend", "lint:frontend"]
+
+[tasks."build:frontend"]
+description = "Type-check and build the frontend"
+dir = "frontend"
+run = "bun run build"
+
+[tasks.build]
+description = "Build the frontend"
+depends = ["build:frontend"]
+
+[tasks.check]
+description = "Run tests, linters and the production build"
+depends = ["test", "lint", "build"]
+
+[tasks."format:backend"]
+description = "Format Go sources"
+dir = "backend"
+run = "go fmt ./..."
+
+[tasks."format:frontend"]
+description = "Format frontend sources with Prettier"
+dir = "frontend"
+run = "bun run format"
+
+[tasks.format]
+description = "Format backend and frontend sources"
+depends = ["format:backend", "format:frontend"]

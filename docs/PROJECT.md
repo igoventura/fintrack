@@ -28,17 +28,19 @@ v1).
 
 ```bash
 mise install                 # Go + bun + Supabase CLI + golangci-lint (pinned in mise.toml)
-supabase start               # local Postgres + Auth (Docker required)
-cp .env.example .env         # fill in Supabase/Pluggy values as parts need them
-docker compose up --build    # backend + frontend (DB/Auth come from `supabase start`)
+mise run dev                 # Supabase + Go API + Vite (host-native, hot reload)
+# or: mise run dev:docker    # Supabase + docker compose (backend + frontend images)
 ```
 
+- `mise run dev` creates/fills `.env` on the first run, starts local Supabase, then the Go API and
+  Vite. `Ctrl+C` stops the app; `mise run stop` also stops Supabase. `mise tasks` lists all tasks
+  (tests, lint, build, db helpers).
 - Frontend: <http://localhost:5173> (Vite proxies `/api` to the backend).
 - Backend: <http://localhost:8080/health> (also exposed at `/api/health`).
 - Supabase local: API <http://127.0.0.1:54321>, Postgres `127.0.0.1:54322`, Studio
-  <http://127.0.0.1:54323>. `supabase status` prints the keys for `.env`.
-- **Windows + Rancher Desktop 2:** use `supabase start -x studio` (the RD2 VM cannot map the
-  Studio snippets bind). Auth/Postgres/Mailpit still work; Studio is unavailable. Details in
+  <http://127.0.0.1:54323>. `mise run db:status` prints the keys for `.env`.
+- **Windows + Rancher Desktop 2:** the mise tasks add `-x studio` automatically (the RD2 VM cannot
+  map the Studio snippets bind). Auth/Postgres/Mailpit still work; Studio is unavailable. Details in
   [`assets/architecture.md`](assets/architecture.md) → Local dev.
 
 ## How to work on this project
