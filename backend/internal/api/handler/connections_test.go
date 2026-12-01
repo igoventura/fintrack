@@ -125,6 +125,43 @@ func (f *fakeInvestmentStore) ListInvestments(_ context.Context, scope store.Own
 	return out, int64(len(out)), nil
 }
 
+func TestGetConnectionProvider(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	user := store.User{ID: "00000000-0000-4000-8000-000000000001", Email: "igo@example.com"}
+	syncer := &fakeSyncer{provider: mock.New()}
+
+	authed := gin.New()
+	authed.Use(func(c *gin.Context) {
+		c.Set(middleware.ContextKeyUser, user)
+		c.Set(middleware.ContextKeyUserID, user.ID)
+		c.Next()
+	})
+	authed.GET("/connections/provider", GetConnectionProvider(syncer))
+
+	w := httptest.NewRecorder()
+	authed.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/connections/provider", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("provider status = %d, want 200", w.Code)
+	}
+	var body struct {
+		Provider string `json:"provider"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Provider != "mock" {
+		t.Fatalf("provider = %q, want mock", body.Provider)
+	}
+
+	anon := gin.New()
+	anon.GET("/connections/provider", GetConnectionProvider(syncer))
+	w = httptest.NewRecorder()
+	anon.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/connections/provider", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous provider status = %d, want 401", w.Code)
+	}
+}
+
 func TestConnectionsLifecycleAndSync(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	user := store.User{ID: "00000000-0000-4000-8000-000000000001", Email: "igo@example.com"}

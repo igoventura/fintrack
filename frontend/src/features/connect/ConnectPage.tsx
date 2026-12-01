@@ -29,15 +29,24 @@ function statusBadgeClass(status: Connection['status']): string {
   }
 }
 
+const PROVIDER_LABELS: Record<string, string> = {
+  malvo: 'Malvo',
+  mock: 'Demo provider',
+}
+
+function providerLabel(provider: string): string {
+  return PROVIDER_LABELS[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1)
+}
+
 export function ConnectPage() {
   const { activeSpace, canManageSpace, ownerLabel } = useSpace()
   const [state, setState] = useState<LoadState>({ phase: 'loading' })
+  const [provider, setProvider] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [confirmDisconnectId, setConfirmDisconnectId] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(false)
   const [connectToken, setConnectToken] = useState<ConnectToken | null>(null)
   const [manualItemId, setManualItemId] = useState('')
-  const [manualInstitution, setManualInstitution] = useState('')
   const [feedback, setFeedback] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -52,34 +61,41 @@ export function ConnectPage() {
     load()
   }, [load])
 
+  useEffect(() => {
+    api.connections
+      .provider()
+      .then((res) => setProvider(res.provider))
+      .catch((err: unknown) => setError(messageOf(err)))
+  }, [])
+
+  const providerName = provider ? providerLabel(provider) : 'provider'
+
   const ownerPayload =
     activeSpace.ownerType === 'household'
       ? { ownerType: 'household' as const, ownerHouseholdId: activeSpace.ownerId }
       : { ownerType: 'user' as const }
 
-  async function handleQuickConnect(institutionName: string, slug: string) {
+  async function handleConnect() {
     setConnecting(true)
     setError(null)
     setFeedback(null)
     try {
       const token = await api.connections.createConnectToken()
       setConnectToken(token)
+      const name = providerLabel(token.provider)
       if (token.widgetUrl) {
         window.open(token.widgetUrl, '_blank', 'noopener,noreferrer')
-        setManualInstitution(institutionName)
         setFeedback(
-          `Opened ${token.provider} Connect widget. After authorizing ${institutionName}, paste the returned item ID below to link it to ${activeSpace.label}.`,
+          `Opened the ${name} Connect widget. After authorizing your bank there, paste the returned item ID below to link it to ${activeSpace.label}.`,
         )
         return
       }
       // Mock provider: immediately register and sync a deterministic item.
-      const itemId = `${slug}-${Date.now()}`
       await api.connections.create({
-        externalItemId: itemId,
-        institutionName,
+        externalItemId: `mock-item-${Date.now()}`,
         ...ownerPayload,
       })
-      setFeedback(`Connected ${institutionName} in ${activeSpace.label} and synced accounts.`)
+      setFeedback(`Connected via ${name} in ${activeSpace.label} and synced accounts.`)
       load()
     } catch (err) {
       setError(messageOf(err))
@@ -98,11 +114,9 @@ export function ConnectPage() {
     try {
       await api.connections.create({
         externalItemId: itemId,
-        institutionName: manualInstitution.trim() || undefined,
         ...ownerPayload,
       })
       setManualItemId('')
-      setManualInstitution('')
       setConnectToken(null)
       setFeedback(`Linked item ${itemId} to ${activeSpace.label}.`)
       load()
@@ -182,30 +196,18 @@ export function ConnectPage() {
       <div className="mb-6 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         <Card size="sm">
           <CardHeader>
-            <CardTitle className="text-base">Nubank</CardTitle>
-            <CardDescription>Checking &amp; credit card</CardDescription>
+            <CardTitle className="text-base">Connect to {providerName}</CardTitle>
+            <CardDescription>
+              Pick your bank or credit card in {providerName}&apos;s secure widget. Read-only
+              access.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <Button
-              disabled={!canManageSpace || connecting}
-              onClick={() => void handleQuickConnect('Nubank', 'item-nubank')}
+              disabled={!canManageSpace || connecting || !provider}
+              onClick={() => void handleConnect()}
             >
-              {connecting ? 'Connecting…' : 'Connect Nubank'}
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle className="text-base">Banco Inter</CardTitle>
-            <CardDescription>Checking</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button
-              disabled={!canManageSpace || connecting}
-              onClick={() => void handleQuickConnect('Banco Inter', 'item-inter')}
-            >
-              {connecting ? 'Connecting…' : 'Connect Banco Inter'}
+              {connecting ? 'Connecting…' : `Connect to ${providerName}`}
             </Button>
           </CardContent>
         </Card>
@@ -214,14 +216,20 @@ export function ConnectPage() {
       {connectToken?.widgetUrl ? (
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle className="text-base">Finish {connectToken.provider} connection</CardTitle>
+            <CardTitle className="text-base">
+              Finish {providerLabel(connectToken.provider)} connection
+            </CardTitle>
             <CardDescription>
               Complete authorization in the provider widget, then paste the returned Item ID to
-              import accounts into {activeSpace.label}.
+              import accounts into {activeSpace.label}. The institution name is filled in
+              automatically.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={(e) => void handleLinkItem(e)} className="grid gap-3 sm:grid-cols-3">
+            <form
+              onSubmit={(e) => void handleLinkItem(e)}
+              className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
+            >
               <div className="space-y-1.5">
                 <Label htmlFor="external-item-id">Item ID</Label>
                 <Input
@@ -230,15 +238,6 @@ export function ConnectPage() {
                   onChange={(e) => setManualItemId(e.target.value)}
                   placeholder="e.g. item-uuid"
                   required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="institution-name">Institution (optional)</Label>
-                <Input
-                  id="institution-name"
-                  value={manualInstitution}
-                  onChange={(e) => setManualInstitution(e.target.value)}
-                  placeholder="Nubank"
                 />
               </div>
               <div className="flex items-end">

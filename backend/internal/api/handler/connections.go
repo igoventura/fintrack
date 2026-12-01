@@ -38,6 +38,18 @@ type createConnectionRequest struct {
 	OwnerHouseholdID optionalValue[string] `json:"ownerHouseholdId"`
 }
 
+// GetConnectionProvider handles GET /api/v1/connections/provider. It reports the
+// active open-finance provider so the UI can label its single connect action.
+func GetConnectionProvider(syncer ConnectionSyncer) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if _, ok := middleware.UserFrom(c); !ok {
+			response.Error(c, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"provider": syncer.Provider().Name()})
+	}
+}
+
 // CreateConnectToken handles POST /api/v1/connections/connect-token.
 func CreateConnectToken(syncer ConnectionSyncer) gin.HandlerFunc {
 	return func(c *gin.Context) {

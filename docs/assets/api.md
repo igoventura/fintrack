@@ -38,6 +38,7 @@ GET    /api/health
 
 GET    /api/v1/me
 
+GET    /api/v1/connections/provider
 POST   /api/v1/connections/connect-token
 POST   /api/v1/connections
 GET    /api/v1/connections
@@ -282,8 +283,9 @@ POST   /api/v1/reconcile/unignore
 ```
 
 - `status`: `connected` | `syncing` | `error` | `disconnected`.
+- `GET /api/v1/connections/provider` returns `{ "provider": "malvo" }` (or `"mock"`) so the UI can label its single "Connect to &lt;provider&gt;" action.
 - `POST /api/v1/connections/connect-token` returns `{ "provider": "malvo", "accessToken": "...", "widgetUrl": "https://malvo.io/connect?token=..." }`.
-- `POST /api/v1/connections` accepts `{ "externalItemId", "institutionName"?, "ownerType"?, "ownerHouseholdId"? }`, stores the connection, and triggers an initial sync.
+- `POST /api/v1/connections` accepts `{ "externalItemId", "institutionName"?, "ownerType"?, "ownerHouseholdId"? }`, stores the connection, and triggers an initial sync. When `institutionName` is omitted it is filled from the provider item during sync.
 - `DELETE /api/v1/connections/:id` revokes the item at the provider (best-effort), sets `status=disconnected`, and stops future syncs; imported data is kept.
 
 ### ReconciliationMatch

@@ -85,6 +85,7 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 	v1.GET("/me", handler.Me())
 
 	connections := v1.Group("/connections")
+	connections.GET("/provider", handler.GetConnectionProvider(cfg.Syncer))
 	connections.POST("/connect-token", handler.CreateConnectToken(cfg.Syncer))
 	connections.GET("", handler.ListConnections(cfg.Connections))
 	connections.POST("", handler.CreateConnection(cfg.Connections, cfg.Households, cfg.Syncer))

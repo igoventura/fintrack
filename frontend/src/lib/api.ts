@@ -400,6 +400,7 @@ export const api = {
       request<void>(`/v1/households/${householdId}/members/${userId}`, { method: 'DELETE' }),
   },
   connections: {
+    provider: () => request<{ provider: string }>('/v1/connections/provider'),
     createConnectToken: () =>
       request<ConnectToken>('/v1/connections/connect-token', { method: 'POST' }),
     list: (query: { limit?: number; offset?: number } = {}) =>

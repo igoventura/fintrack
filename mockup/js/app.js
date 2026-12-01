@@ -1032,12 +1032,8 @@ async function renderConnect() {
 
       <div class="cards">
         <div class="card conn-card">
-          <h3>Nubank</h3><p>Checking & credit card</p>
-          <button class="btn btn-primary" data-action="conn-connect" data-institution="Nubank">Connect Nubank</button>
-        </div>
-        <div class="card conn-card">
-          <h3>Banco Inter</h3><p>Checking</p>
-          <button class="btn btn-primary" data-action="conn-connect" data-institution="Banco Inter">Connect Banco Inter</button>
+          <h3>Connect to Malvo</h3><p>Pick your bank or credit card in Malvo's secure widget. Read-only access.</p>
+          <button class="btn btn-primary" data-action="conn-connect">Connect to Malvo</button>
         </div>
       </div>
 
@@ -1240,8 +1236,8 @@ document.addEventListener('click', (e) => {
       if (confirm('Remove this member?')) store.removeMember(el.dataset.household, id).then(() => renderHouseholds());
       break;
     case 'conn-connect':
+      // The provider widget picks the bank; the mock store defaults to Nubank.
       store.createConnection({
-        institution: el.dataset.institution,
         ownerType: activeContext.ownerType,
         ownerId: activeContext.ownerId,
       }).then(() => renderConnect());
