@@ -17,7 +17,9 @@ Google sign-in via Supabase Auth; backend verifies the JWT and auto-provisions u
 ## Inputs (preconditions)
 
 - Part 00 done (repo + docker compose + Vite app).
-- A Supabase project (hosted or `supabase start`) with the Google OAuth provider enabled.
+- A **local Supabase stack** (`supabase init` + `supabase start`, Docker via Rancher Desktop) with
+  the Google OAuth provider enabled. Decided for dev; a hosted project can be swapped in for deploy
+  by changing env vars — JWT verification is identical (JWKS).
 
 ## Outputs (contracts)
 
@@ -34,9 +36,14 @@ Google sign-in via Supabase Auth; backend verifies the JWT and auto-provisions u
 
 ## Tasks
 
-- [ ] Create/point to a Supabase project (hosted or `supabase start`); enable Google OAuth.
+- [ ] `supabase init` (commit `supabase/config.jsonc`), `supabase start` (Windows + Rancher
+      Desktop 2: `supabase start -x studio` — see architecture → Local dev); set `auth.site_url`
+      and `auth.additional_redirect_urls` for `http://localhost:5173`, enable
+      `auth.external.google` (secret via `env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)`; local Google
+      sign-in also needs `skip_nonce_check: true`). Keep email/password enabled for dev testing.
 - [ ] Frontend: Supabase client, sign-in button, session persistence, protected route, sign-out.
-- [ ] Backend: auth middleware verifying the Supabase JWT (`sub`, `email`).
+- [ ] Backend: auth middleware verifying the Supabase JWT via JWKS (issuer/audience; HS256
+      fallback), extracting `sub` and `email`.
 - [ ] Backend: auto-provision `users` row on first authenticated request.
 - [ ] `GET /api/v1/me` returns the current user.
 - [ ] Migration: `users` table.
@@ -46,3 +53,5 @@ Google sign-in via Supabase Auth; backend verifies the JWT and auto-provisions u
 - Sign in with Google → `/me` returns the user.
 - Unauthenticated protected-route requests return `401`.
 - Sign-out clears the session.
+- `supabase start` boots the local stack and the backend verifies its JWTs without extra config
+  (`-x studio` on Windows + Rancher Desktop 2 is acceptable).

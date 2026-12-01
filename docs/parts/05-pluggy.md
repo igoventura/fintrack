@@ -1,6 +1,7 @@
-# Part 05 — Pluggy Integration (read-only sync)
+# Part 05 — Open Finance Sync (Pluggy adapter)
 
-> Status: ⬜ not started · Depends on: 04 · **Blocked: Pluggy app credentials** (sandbox connectors are automatic once an app exists)
+> Status: ⬜ not started · Depends on: 04 · Deferred: Pluggy app is created at kickoff; provider is
+> swappable behind an adapter
 
 ## Start (kickoff)
 
@@ -12,42 +13,51 @@
 
 ## Goal
 
-Connect a bank via Pluggy and import accounts + transactions + investments idempotently.
+Define a provider-agnostic open-finance port, implement the **Pluggy adapter**, and import
+accounts + transactions + investments idempotently through it.
 
 ## Inputs (preconditions)
 
 - Part 04 done (authorization + ownership).
-- Pluggy app credentials (`PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` from the dashboard) —
-  **blocking**. Sandbox connectors are available automatically to new apps (test creds
-  `user-ok`/`password-ok`, MFA `123456`).
+- Provider-neutral domain contracts exist (this part defines `openfinance.Provider`; nothing outside
+  the adapter imports Pluggy types).
+- Pluggy app credentials (`PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` from the dashboard) — create
+  the app **at this part's kickoff**, not earlier. Sandbox connectors are available automatically
+  to new apps (test creds `user-ok`/`password-ok`, MFA `123456`). If the provider changes, only a
+  new adapter is needed.
 
 ## Outputs (contracts)
 
-- Pluggy REST client (auth, connect token, items, accounts, transactions, investments).
+- `openfinance.Provider` port: connect token, list accounts, list transactions, list investments,
+  delete item, parse/verify webhook.
+- Pluggy adapter (REST client: auth, connect token, items, accounts, transactions, investments)
+  implementing that port; provider JSON/statuses stay inside it.
 - `POST /api/v1/connections` (with destination `ownerType`/`ownerId`), `GET /api/v1/connections`,
   `POST /api/v1/connections/:id/sync`, `DELETE /api/v1/connections/:id` (disconnect, keep data).
 - Idempotent upsert of accounts + transactions + investments (natural keys: `pluggy_account_id`,
   `external_id`) with `connection_id` traceability; `creditData` → credit-card fields,
   `creditCardMetadata` → installment fields, future-dated rows → `status='scheduled'`.
-- `POST /api/v1/webhooks/pluggy` (signature-verified; can be deferred if sandbox lacks webhooks).
+- `POST /api/v1/webhooks/pluggy` (signature-verified by the adapter; can be deferred if sandbox
+  lacks webhooks).
 
 ## Context (read these)
 
-- [`../assets/architecture.md`](../assets/architecture.md) — Pluggy connect/sync/webhook flow.
+- [`../assets/architecture.md`](../assets/architecture.md) — open-finance flow (adapter), sync, webhooks.
 - [`../assets/database.md`](../assets/database.md) — `pluggy_connections`; external keys.
 - [`../assets/api.md`](../assets/api.md) — connections + webhook endpoints, Connection shape.
 
 ## Tasks
 
-- [ ] Obtain a Pluggy app + credentials (blocking).
-- [ ] Backend: Pluggy REST client (auth, connect token, items, accounts, transactions, investments).
+- [ ] Define `openfinance.Provider` + provider-neutral sync DTOs; keep Pluggy types in the adapter.
+- [ ] Obtain a Pluggy app + credentials at kickoff.
+- [ ] Backend: Pluggy adapter (auth, connect token, items, accounts, transactions, investments).
 - [ ] Backend: `POST /connections` (store itemId + destination owner); `POST /connections/:id/sync`;
       `DELETE /connections/:id`.
 - [ ] Backend: idempotent upsert of accounts + transactions + investments (natural keys +
-      `connection_id`); map credit-card, installment and scheduled data.
+      `connection_id`); map credit-card, installment and scheduled data in the adapter.
 - [ ] Backend: webhook endpoint `POST /webhooks/pluggy` (signature-verified; can defer if sandbox
       lacks webhooks).
-- [ ] Frontend: "Connect bank" → Pluggy widget → accounts appear; "Sync now" button; sync status;
+- [ ] Frontend: "Connect bank" → provider widget → accounts appear; "Sync now" button; sync status;
       investments listed on the Investments screen.
 
 ## Acceptance criteria
@@ -56,3 +66,4 @@ Connect a bank via Pluggy and import accounts + transactions + investments idemp
   owner (personal/household) is applied.
 - Credit-card accounts show `creditData`; installments show `n/total`; future rows are `scheduled`.
 - Re-sync creates no duplicates (idempotent); disconnect stops syncs and keeps data.
+- No Pluggy type appears outside the adapter package (grep the domain packages to confirm).

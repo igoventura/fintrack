@@ -5,10 +5,11 @@ Lean description + status tracker. For detailed reference, load only the docs a 
 
 ## What it is
 
-Personal finance tracker. Users connect banks/credit cards via **Pluggy.ai** (read-only),
-manage accounts and transactions, view **investments** (read-only), and **reconcile** synced vs.
-manually entered transactions. Supports personal accounts and accounts **shared** with a
-household, in **multiple currencies** (no FX conversion in v1).
+Personal finance tracker. Users connect banks/credit cards through a provider-agnostic adapter
+(**Pluggy.ai** in v1, read-only), manage accounts and transactions, view **investments**
+(read-only), and **reconcile** synced vs. manually entered transactions. Supports personal
+accounts and accounts **shared** with a household, in **multiple currencies** (no FX conversion in
+v1).
 
 ## Stack (summary)
 
@@ -18,21 +19,27 @@ household, in **multiple currencies** (no FX conversion in v1).
 | Database | PostgreSQL (Supabase) |
 | Auth | Supabase Auth (Google OAuth) |
 | Frontend | React + Vite + TypeScript + Tailwind + shadcn/ui |
-| Open finance | Pluggy.ai (read-only, Brazil) |
+| Open finance | Provider adapter (`openfinance.Provider`); **Pluggy** adapter in v1 (read-only, Brazil) |
 | Deploy | Docker-first |
 | Package manager | bun |
-| Toolchain | mise (`mise.toml`) |
+| Toolchain | mise (`mise.toml`: go + bun + supabase) |
 
 ## Quickstart
 
 ```bash
-mise install                 # Go + bun (versions pinned in mise.toml)
+mise install                 # Go + bun + Supabase CLI (pinned in mise.toml)
+supabase start               # local Postgres + Auth (Docker required)
 cp .env.example .env         # fill in Supabase/Pluggy values as parts need them
-docker compose up --build    # postgres + backend + frontend
+docker compose up --build    # backend + frontend (DB/Auth come from `supabase start`)
 ```
 
 - Frontend: <http://localhost:5173> (Vite proxies `/api` to the backend).
 - Backend: <http://localhost:8080/health> (also exposed at `/api/health`).
+- Supabase local: API <http://127.0.0.1:54321>, Postgres `127.0.0.1:54322`, Studio
+  <http://127.0.0.1:54323>. `supabase status` prints the keys for `.env`.
+- **Windows + Rancher Desktop 2:** use `supabase start -x studio` (the RD2 VM cannot map the
+  Studio snippets bind). Auth/Postgres/Mailpit still work; Studio is unavailable. Details in
+  [`assets/architecture.md`](assets/architecture.md) → Local dev.
 
 ## How to work on this project
 
@@ -63,7 +70,7 @@ Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.
 | Part 02 — Accounts CRUD | [parts/02-accounts.md](parts/02-accounts.md) | ⬜ not started |
 | Part 03 — Transactions CRUD | [parts/03-transactions.md](parts/03-transactions.md) | ⬜ not started |
 | Part 04 — Households & sharing | [parts/04-households.md](parts/04-households.md) | ⬜ not started |
-| Part 05 — Pluggy sync | [parts/05-pluggy.md](parts/05-pluggy.md) | ⬜ not started (blocked: Pluggy app) |
+| Part 05 — Open finance sync | [parts/05-pluggy.md](parts/05-pluggy.md) | ⬜ not started (deferred: Pluggy app at kickoff) |
 | Part 06 — Reconciliation | [parts/06-reconciliation.md](parts/06-reconciliation.md) | ⬜ not started |
 | Part 07 — Hardening & polish | [parts/07-hardening.md](parts/07-hardening.md) | ⬜ not started |
 
@@ -94,15 +101,17 @@ rules, stack choice), update the relevant asset **and** add a note to
 
 ## Open items
 
-See [`assets/decisions.md`](assets/decisions.md) for the full list and rationale. Summary:
+See [`assets/decisions.md`](assets/decisions.md) for the full list and rationale. One item is still
+open:
 
-1. **Pluggy app** — create one to get `CLIENT_ID`/`CLIENT_SECRET` (blocks part 05; sandbox
-   connectors are automatic).
-2. **FX stance** — v1 does no conversion and stores no rates; Pluggy is the rate source if added.
-3. **Supabase** — hosted project vs. local (`supabase start`) for early dev; verify JWTs via JWKS.
-4. **Category enrichment** — map Pluggy categories via `categories.pluggy_category`; deferred.
-5. **Ignore rules** — exact transaction id only in v1; patterns deferred.
-6. **UUID v4 vs. v7** — v4 in v1; revisit if index locality matters.
+1. **Pluggy app** — create it at the Part 05 kickoff to get `CLIENT_ID`/`CLIENT_SECRET` (sandbox
+   connectors are automatic). Deferred; nothing before Part 05 depends on it.
+
+Resolved on 2026-11-30: local Supabase (`supabase start`) for dev Auth + Postgres (Docker via
+Rancher Desktop; compose runs `backend` + `frontend` only); open finance behind an
+`openfinance.Provider` adapter with Pluggy as the v1 implementation; no FX conversion or stored
+rates in v1; category enrichment out of v1; exact-transaction-id reversible ignores; UUID v4;
+`mise.toml` keeps Go + bun and adds the Supabase CLI.
 
 Decided in the feature review: credit-card `creditData` on accounts, installment metadata on
 transactions, `status='scheduled'` for upcoming rows, explicit `/transfers` endpoints, direct-add
@@ -115,7 +124,7 @@ household members by email, and connection traceability (`connection_id` + disco
 - `parts/` — one lean doc per buildable part (goal, kickoff, inputs/outputs, tasks, acceptance).
 - `assets/` — detailed reference loaded on demand:
   - [`domain-model.md`](assets/domain-model.md) — entities, ownership, money rules.
-  - [`architecture.md`](assets/architecture.md) — stack, layout, auth & Pluggy flows, security.
+  - [`architecture.md`](assets/architecture.md) — stack, layout, auth & open-finance flows, security.
   - [`database.md`](assets/database.md) — full schema.
   - [`api.md`](assets/api.md) — API conventions, endpoint sketch, resource shapes.
   - [`reconciliation.md`](assets/reconciliation.md) — matching engine rules.

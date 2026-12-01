@@ -19,7 +19,10 @@
 | DB access | backend only, no RLS | single service-role client |
 | Start | fresh empty repo | old repo is reference only |
 | Package manager | bun (not npm/pnpm) | owner preference |
-| Toolchain | mise (`mise.toml`: go + bun) | available on owner's machine |
+| Toolchain | mise (`mise.toml`: go + bun + supabase) | available on owner's machine; Supabase CLI is provisioned by mise |
+| Local DB + Auth | `supabase start` (Supabase CLI) for dev; hosted project later | one Postgres for both Auth and app data; no split-brain between auth and `users` |
+| Dev containers | Docker via Rancher Desktop; compose runs `backend` + `frontend` only | Supabase CLI owns Postgres/Auth; a second compose Postgres would duplicate the database |
+| Open finance | provider-agnostic `openfinance.Provider` port; Pluggy adapter in v1 | provider may change; domain code and sync orchestration must not import Pluggy types. DB keys stay `pluggy_*` in v1 — a future provider adds a neutral external key (or a migration) |
 | Pluggy amounts | convert decimal → minor units at sync boundary | Pluggy returns signed decimals (`-55.9`, `8500`, `21544.6`); we store `bigint` minor units, so sync multiplies by 100 and rounds (2-decimal currencies only in v1) |
 | Investments | read-only from Pluggy (v1) | Pluggy returns investments (funds/ETF/fixed income/equity/pension); display positions only, no manual buy/sell in v1; `type`/`subtype` stored as Pluggy-native text |
 | Tenant switcher | "Viewing" selector (Personal vs each household) scopes every screen | owner chose fully separated spaces; accounts/transactions/categories/investments are filtered by the selected owner (personal = user, shared = household) |
@@ -37,23 +40,25 @@
 
 ## Open questions
 
-1. **FX stance** — "no conversion" and "use Pluggy's rate" were both selected. Resolved for v1 as
-   *no conversion, no stored rates*; if conversion is added later, Pluggy is the rate source.
-   Confirm.
-2. **Pluggy sandbox** — new apps get **sandbox connectors automatically** (no special credentials to
-   obtain). Requires creating a Pluggy app on the dashboard to get `CLIENT_ID`/`CLIENT_SECRET`
-   (secret shown once). Sandbox test creds: username `user-ok`, password `password-ok`, MFA
-   `123456`; `user-*` variants simulate every error/edge status. Blocks part 05 only until an app
-   is created.
-3. **Supabase hosted vs. local** — early dev can use local Postgres + hosted/local Auth. Decide at
-   part 01; JWT verification should support JWKS either way.
-4. **Category enrichment** — Pluggy transactions already carry `category` (name) + `categoryId`
-   (numeric string). Map these to user/household categories via `categories.pluggy_category`
-   (schema already has the column). Open: in/out of v1.
-5. **Ignore rules** — support pattern/wildcard ignore rules beyond exact transaction id? Exact id
-   only in v1; add patterns later.
-6. **UUID v4 vs v7** — v4 chosen for simplicity; v7 (time-ordered) could improve index locality.
-   Minor; revisit if list performance matters.
+1. **Pluggy app** — create one on the dashboard to get `CLIENT_ID`/`CLIENT_SECRET` (secret shown
+   once). Deferred to the Part 05 kickoff; nothing else blocks it. Sandbox connectors are
+   automatic once an app exists (test creds `user-ok`/`password-ok`, MFA `123456`; `user-*`
+   variants simulate error/edge statuses).
+
+## Resolved (2026-11-30)
+
+| Question | Resolution |
+|----------|------------|
+| FX stance | No conversion and no stored rates in v1. If conversion is added later, Pluggy is the rate source. |
+| Supabase hosted vs. local | **Local `supabase start`** for dev (Auth + Postgres). Hosted project for deploy. JWT verification uses JWKS either way. |
+| Local DB topology | Supabase CLI provides Postgres (port 54322); `docker-compose.yml` runs only `backend` + `frontend`. No second compose Postgres — auth `sub` and `users` must live in the same database. |
+| Category enrichment | **Out of v1.** `categories.pluggy_category` stays in the schema for later. |
+| Ignore rules | **Exact transaction id only**, reversible (`ignore`/`unignore`). Pattern rules deferred. |
+| UUID version | **v4** (`gen_random_uuid()`). |
+| Open finance provider | **Adapter pattern**: `openfinance.Provider` port in the domain layer, Pluggy adapter in v1. Provider types stay inside the adapter. App creation deferred to Part 05. |
+| Toolchain | Keep `mise.toml`; add the Supabase CLI to it (`mise install` provisions Go + bun + supabase). |
+| Docker | Rancher Desktop, daemon verified running; Docker CLI is `C:\Program Files\Rancher Desktop 2\resources\win32\bin\docker.exe` (on PATH; compose plugin copied to `~/.docker/cli-plugins`). |
+| Local Supabase on Windows | Use `supabase start -x studio` with Rancher Desktop 2: the VM only maps `/mnt/<drive>`, so Studio's `supabase/snippets` bind (a Windows path) is rejected. Auth + Postgres + Mailpit work; DB access via `docker exec`. Full stack (Studio) works with Docker Desktop or the CLI inside WSL. |
 
 ## Deferred to post-v1
 

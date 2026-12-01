@@ -17,15 +17,19 @@ A runnable, dockerized monorepo skeleton with a health-checked backend and front
 ## Inputs (preconditions)
 
 - Clean repo on `main` (docs present).
-- Docker installed.
-- `mise` available — toolchain (go + bun) is pinned in `mise.toml`; run `mise install`.
+- Docker installed and running — **Rancher Desktop** on this machine (`docker` CLI at
+  `C:\Program Files\Rancher Desktop 2\resources\win32\bin`, compose plugin in
+  `~/.docker/cli-plugins`). Verify with `docker version` / `docker compose version`.
+- `mise` available — toolchain (go + bun + supabase) is pinned in `mise.toml`; run `mise install`.
 
 ## Outputs (contracts)
 
-- `docker-compose.yml` with `postgres`, `backend`, `frontend`.
+- `docker-compose.yml` with `backend` + `frontend` (Postgres/Auth come from `supabase start`, not
+  compose).
 - `GET /health` → `200`.
 - Vite app with `/api` proxy to the backend.
-- `.env.example`, backend `golangci-lint`, frontend ESLint + Prettier.
+- `.env.example` (local Supabase URL/keys + `DATABASE_URL` placeholders), backend `golangci-lint`,
+  frontend ESLint + Prettier.
 
 ## Context (read these)
 
@@ -39,12 +43,13 @@ A runnable, dockerized monorepo skeleton with a health-checked backend and front
       loader, graceful shutdown, `infra/Dockerfile.backend`.
 - [ ] Frontend: `bun create vite` scaffold (React + TS); Tailwind + shadcn/ui initialized
       (via `bunx`); `infra/Dockerfile.frontend`; dev proxy `/api` → backend.
-- [ ] Infra: `docker-compose.yml` (postgres + backend + frontend), `.env.example`.
+- [ ] Infra: `docker-compose.yml` (backend + frontend), `.env.example` (Supabase local keys,
+      `DATABASE_URL` → `host.docker.internal:54322`).
 - [ ] Backend `golangci-lint`; frontend ESLint + Prettier.
 - [ ] Verify `docs/PROJECT.md` quickstart instructions are accurate.
 
 ## Acceptance criteria
 
-- `docker compose up --build` brings up postgres, backend, frontend.
+- `docker compose up --build` brings up backend + frontend (`supabase start` supplies Postgres).
 - `GET /health` returns 200.
 - Vite app renders and proxies a `/api` request to the backend.

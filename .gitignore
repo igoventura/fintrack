@@ -1,2 +1,3 @@
 # Transient session handoff — never commit
 .handoff.md
+.env
