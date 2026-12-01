@@ -1,3 +1,26 @@
-# Transient session handoff — never commit
+# Transient session handoff - never commit
 .handoff.md
+
+# Environment files (secrets). Commit .env.example instead.
 .env
+.env.local
+.env.*.local
+
+# Backend build output / test artifacts
+/backend/bin/
+/backend/tmp/
+/backend/coverage.out
+*.test
+*.exe
+
+# Frontend (see also frontend/.gitignore)
+node_modules/
+dist/
+.vite/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

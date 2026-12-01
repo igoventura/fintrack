@@ -1,0 +1,22 @@
+# Keep the build context small: images only need the app sources.
+.git
+.gitignore
+.handoff.md
+.env
+.env.*
+
+docs
+mockup
+infra
+
+# Installed deps and build output are recreated inside the image.
+**/node_modules
+**/dist
+**/.vite
+backend/bin
+backend/tmp
+
+# Local tooling / editor noise
+.vscode
+.idea
+**/*.log

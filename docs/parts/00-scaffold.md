@@ -1,6 +1,6 @@
 # Part 00 — Scaffold & Tooling
 
-> Status: ⬜ not started · Depends on: — (fresh repo)
+> Status: ✅ done · Depends on: — (fresh repo)
 
 ## Start (kickoff)
 
@@ -20,7 +20,8 @@ A runnable, dockerized monorepo skeleton with a health-checked backend and front
 - Docker installed and running — **Rancher Desktop** on this machine (`docker` CLI at
   `C:\Program Files\Rancher Desktop 2\resources\win32\bin`, compose plugin in
   `~/.docker/cli-plugins`). Verify with `docker version` / `docker compose version`.
-- `mise` available — toolchain (go + bun + supabase) is pinned in `mise.toml`; run `mise install`.
+- `mise` available — toolchain (go + bun + supabase + golangci-lint) is pinned in `mise.toml`; run
+  `mise install`.
 
 ## Outputs (contracts)
 
@@ -38,18 +39,32 @@ A runnable, dockerized monorepo skeleton with a health-checked backend and front
 
 ## Tasks
 
-- [ ] Initialize monorepo: `.gitignore`, `.editorconfig`, `.gitattributes` (LF), `docs/` in place.
-- [ ] Backend: `go mod init`, Gin server with `GET /health`, `log/slog` JSON logging, env config
+- [x] Initialize monorepo: `.gitignore`, `.editorconfig`, `.gitattributes` (LF), `docs/` in place.
+- [x] Backend: `go mod init`, Gin server with `GET /health`, `log/slog` JSON logging, env config
       loader, graceful shutdown, `infra/Dockerfile.backend`.
-- [ ] Frontend: `bun create vite` scaffold (React + TS); Tailwind + shadcn/ui initialized
+- [x] Frontend: `bun create vite` scaffold (React + TS); Tailwind + shadcn/ui initialized
       (via `bunx`); `infra/Dockerfile.frontend`; dev proxy `/api` → backend.
-- [ ] Infra: `docker-compose.yml` (backend + frontend), `.env.example` (Supabase local keys,
+- [x] Infra: `docker-compose.yml` (backend + frontend), `.env.example` (Supabase local keys,
       `DATABASE_URL` → `host.docker.internal:54322`).
-- [ ] Backend `golangci-lint`; frontend ESLint + Prettier.
-- [ ] Verify `docs/PROJECT.md` quickstart instructions are accurate.
+- [x] Backend `golangci-lint`; frontend ESLint + Prettier.
+- [x] Verify `docs/PROJECT.md` quickstart instructions are accurate.
 
 ## Acceptance criteria
 
 - `docker compose up --build` brings up backend + frontend (`supabase start` supplies Postgres).
 - `GET /health` returns 200.
 - Vite app renders and proxies a `/api` request to the backend.
+
+## Result (verified)
+
+- `docker compose up --build`: backend healthy (`GET /health` → 200 JSON) and frontend served on
+  5173; the React page renders, calls `/api/health` through the Vite proxy and shows the health
+  card; unknown routes return the `{ "error": { "code", "message" } }` envelope.
+- `go test ./...` + `golangci-lint run ./...` clean; `bun run lint`, `bun run format:check` and
+  `bun run build` clean.
+- `supabase init` committed `supabase/config.jsonc` (`project_id: fintrack`); `supabase start -x
+  studio` boots Postgres/Auth, and `DATABASE_URL` from a container via `host.docker.internal:54322`
+  connects.
+- Notes: TypeScript is pinned to 6.x because typescript-eslint does not support the 7.x native port
+  yet; the compose frontend runs the Vite dev server with no source bind mounts (rebuild to pick up
+  changes). Both recorded in [`../assets/decisions.md`](../assets/decisions.md).

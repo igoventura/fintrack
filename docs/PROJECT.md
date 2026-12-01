@@ -22,12 +22,12 @@ v1).
 | Open finance | Provider adapter (`openfinance.Provider`); **Pluggy** adapter in v1 (read-only, Brazil) |
 | Deploy | Docker-first |
 | Package manager | bun |
-| Toolchain | mise (`mise.toml`: go + bun + supabase) |
+| Toolchain | mise (`mise.toml`: go + bun + supabase + golangci-lint) |
 
 ## Quickstart
 
 ```bash
-mise install                 # Go + bun + Supabase CLI (pinned in mise.toml)
+mise install                 # Go + bun + Supabase CLI + golangci-lint (pinned in mise.toml)
 supabase start               # local Postgres + Auth (Docker required)
 cp .env.example .env         # fill in Supabase/Pluggy values as parts need them
 docker compose up --build    # backend + frontend (DB/Auth come from `supabase start`)
@@ -65,7 +65,7 @@ Wrap up each session with `/handoff` — it writes an **uncommitted** `.handoff.
 | Phase | Doc | Status |
 |-------|-----|--------|
 | Prep — Mocked interface | [prep/mockup.md](prep/mockup.md) | ✅ done |
-| Part 00 — Scaffold & tooling | [parts/00-scaffold.md](parts/00-scaffold.md) | ⬜ not started |
+| Part 00 — Scaffold & tooling | [parts/00-scaffold.md](parts/00-scaffold.md) | ✅ done |
 | Part 01 — Authentication | [parts/01-auth.md](parts/01-auth.md) | ⬜ not started |
 | Part 02 — Accounts CRUD | [parts/02-accounts.md](parts/02-accounts.md) | ⬜ not started |
 | Part 03 — Transactions CRUD | [parts/03-transactions.md](parts/03-transactions.md) | ⬜ not started |

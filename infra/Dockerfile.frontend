@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+
+# ---- deps: install once, reused by dev and build ---------------------------
+FROM oven/bun:1.4.5-alpine AS deps
+WORKDIR /app
+
+COPY frontend/package.json frontend/bun.lock ./
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile
+
+# ---- dev: Vite dev server with HMR (used by docker compose) ----------------
+FROM deps AS dev
+ENV NODE_ENV=development
+COPY frontend/ ./
+
+EXPOSE 5173
+CMD ["bun", "run", "dev", "--host", "0.0.0.0", "--port", "5173"]
+
+# ---- build: static assets for deploy --------------------------------------
+FROM deps AS build
+COPY frontend/ ./
+RUN bun run build

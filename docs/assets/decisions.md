@@ -37,6 +37,10 @@
 | Connections | `connection_id` on accounts + investments; `DELETE /api/v1/connections/:id` disconnects (keeps data); owner (personal/household) chosen at connect | traceability, clean disconnect, and explicit sharing destination |
 | JWT verification | verify via Supabase JWKS (cached) with issuer/audience; HS256 secret as fallback | Supabase now issues asymmetric signing keys by default |
 | Reconciliation matching | `suggested` always has a manual candidate; auto-match only when exactly one candidate; ignore is reversible | fewer false auto-matches; users can undo an ignore |
+| Frontend tooling | ESLint 10 (flat config) + Prettier; TypeScript pinned to 6.x | `typescript-eslint` does not support the TS 7 native port yet, so the scaffold's TS 7 pin was lowered; ESLint owns correctness, Prettier owns formatting |
+| Backend tooling | golangci-lint v2 via mise; config in `backend/.golangci.yml` | one lint entry point; gofmt/goimports run as formatters |
+| Compose frontend | Vite dev server inside the image (`target: dev`), no source bind mounts | keeps `docker compose up --build` self-contained and reproducible; rebuild to pick up changes (HMR mounts deferred) |
+| Local Supabase project | `supabase/config.jsonc` committed (`project_id: fintrack`) | the quickstart works from a clean clone; auth provider settings land in Part 01 |
 
 ## Open questions
 

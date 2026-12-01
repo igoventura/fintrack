@@ -1,0 +1,44 @@
+# Dev stack: backend + frontend only.
+# Postgres + Auth come from the Supabase CLI (`supabase start`), so there is no
+# compose Postgres - auth `sub` and the app `users` table must share one database.
+name: fintrack
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.backend
+    image: fintrack-backend:dev
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Container-side settings; host-side ports are below.
+      PORT: "8080"
+      # Docker Desktop and Rancher Desktop resolve host.docker.internal to the
+      # host, where `supabase start` publishes Postgres on 54322.
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@host.docker.internal:54322/postgres}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.frontend
+      target: dev
+    image: fintrack-frontend:dev
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Vite proxies /api to the backend service on the compose network.
+      VITE_BACKEND_ORIGIN: http://backend:8080
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

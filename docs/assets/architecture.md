@@ -25,7 +25,8 @@ the repo, auth, open finance, or infrastructure.
 | Open finance | `openfinance.Provider` port + **Pluggy** adapter (v1) | read-only, Brazil; provider swappable |
 | Deploy | Docker-first | docker-compose for dev |
 | Package manager | bun | frontend installs/scripts |
-| Toolchain | mise | `mise.toml`: go + bun + supabase |
+| Toolchain | mise | `mise.toml`: go + bun + supabase + golangci-lint |
+| Lint / format | golangci-lint (backend) · ESLint + Prettier (frontend) | see `backend/.golangci.yml`, `frontend/eslint.config.js` |
 
 ## Repo layout
 
@@ -58,6 +59,8 @@ fintrack/
   infra/
     Dockerfile.backend
     Dockerfile.frontend
+  supabase/
+    config.jsonc              # local Supabase project (Postgres + Auth)
 ```
 
 ## System diagram
@@ -167,7 +170,7 @@ Transactions carry `created_by` for audit; members may edit any transaction on a
 `sub` must live in the same database.
 
 ```bash
-mise install                 # provision Go + bun + Supabase CLI
+mise install                 # provision Go + bun + Supabase CLI + golangci-lint
 supabase start               # Postgres 54322, API 54321, Studio 54323
 supabase status              # copy the keys into .env
 cp .env.example .env
@@ -176,9 +179,20 @@ docker compose up --build
 # backend:  http://localhost:8080/health
 ```
 
-The Vite dev server proxies `/api` to the backend service, so the browser calls `/api/health`
-(alias of `/health`). Toolchain (Go + bun + Supabase CLI) is pinned in `mise.toml`; run
-`mise install` to provision local SDKs.
+The Supabase project config lives in `supabase/config.jsonc` (committed), so `supabase start`
+works from a clean clone. The Vite dev server proxies `/api` to the backend service, so the
+browser calls `/api/health` (alias of `/health`). Toolchain (Go + bun + Supabase CLI +
+golangci-lint) is pinned in `mise.toml`; run `mise install` to provision local SDKs.
+
+Checks:
+
+```bash
+cd backend  && mise exec -- golangci-lint run ./... && go test ./...
+cd frontend && bun run lint && bun run format:check && bun run build
+```
+
+The compose frontend image runs the Vite dev server (`target: dev`) with the source baked in; there
+are no source bind mounts, so rebuild (`docker compose up --build`) to pick up frontend changes.
 
 Docker comes from Rancher Desktop; its daemon must be running before `supabase start` or
 `docker compose`. For deploy, point the same env vars at a hosted Supabase project (JWKS

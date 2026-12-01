@@ -4,3 +4,4 @@
 go = "1.27.4"
 bun = "1.4.5"
 supabase = "3.4.0"
+golangci-lint = "2.15.0"
