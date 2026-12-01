@@ -6,8 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, type AccountInput, type AccountType } from '@/lib/api'
-
-import { accountTypeLabel, minorToInput, parseMoneyToMinor } from './money'
+import { accountTypeLabel, minorToInput, parseMoneyToMinor } from '@/lib/money'
 
 const ACCOUNT_TYPES: AccountType[] = [
   'checking',

@@ -1,138 +1,217 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
-import { api, type HealthResponse, type User } from '@/lib/api'
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { api, type Account, type Category, type Transaction, type User } from '@/lib/api'
+
+import { Amount, InstallmentBadge, TxStatusBadge } from '@/features/transactions/display'
 
 type Phase<T> =
   { phase: 'loading' } | { phase: 'ok'; data: T } | { phase: 'error'; message: string }
+
+interface DashboardData {
+  me: User
+  accounts: Account[]
+  transactions: Transaction[]
+  categories: Category[]
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
 }
 
 export function HomePage() {
-  const [health, setHealth] = useState<Phase<HealthResponse>>({ phase: 'loading' })
-  const [me, setMe] = useState<Phase<User>>({ phase: 'loading' })
+  const [state, setState] = useState<Phase<DashboardData>>({ phase: 'loading' })
 
-  const load = useCallback(() => {
-    api
-      .health()
-      .then((data) => setHealth({ phase: 'ok', data }))
-      .catch((error: unknown) => setHealth({ phase: 'error', message: messageOf(error) }))
-
-    api
-      .me()
-      .then((data) => setMe({ phase: 'ok', data }))
-      .catch((error: unknown) => setMe({ phase: 'error', message: messageOf(error) }))
+  useEffect(() => {
+    Promise.all([
+      api.me(),
+      api.accounts.list({ limit: 200 }),
+      api.transactions.list({ limit: 100, includeScheduled: true }),
+      api.categories.list({ limit: 200 }),
+    ])
+      .then(([me, accountPage, transactionPage, categoryPage]) =>
+        setState({
+          phase: 'ok',
+          data: {
+            me,
+            accounts: accountPage.data,
+            transactions: transactionPage.data,
+            categories: categoryPage.data,
+          },
+        }),
+      )
+      .catch((error: unknown) => setState({ phase: 'error', message: messageOf(error) }))
   }, [])
 
-  // Settle state in promise callbacks, never synchronously in the effect body
-  // (react-hooks/set-state-in-effect).
-  useEffect(() => {
-    load()
-  }, [load])
+  if (state.phase === 'loading') {
+    return <p className="text-sm text-muted-foreground">Loading dashboard…</p>
+  }
+
+  if (state.phase === 'error') {
+    return <p className="text-sm text-destructive">{state.message}</p>
+  }
+
+  const { me, accounts, transactions, categories } = state.data
+
+  const totals = new Map<string, number>()
+  for (const account of accounts) {
+    totals.set(account.currency, (totals.get(account.currency) ?? 0) + account.balance)
+  }
+
+  const recent = transactions
+    .filter((transaction) => transaction.status !== 'scheduled')
+    .slice(0, 6)
+  const upcoming = transactions
+    .filter((transaction) => transaction.status === 'scheduled')
+    .sort((a, b) => a.date.localeCompare(b.date))
+
+  const accountName = (id: string) => accounts.find((account) => account.id === id)?.name ?? id
+  const categoryName = (id: string | null) =>
+    id ? (categories.find((category) => category.id === id)?.name ?? '—') : '—'
 
   return (
     <div>
       <header className="mb-[18px]">
         <h1 className="text-[22px] font-semibold tracking-tight">Dashboard</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Your personal space. Accounts and credit cards are available now; transactions,
-          investments and reconciliation arrive in later parts.
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <span>Welcome back, {me.displayName || me.email}.</span>
+          <Badge variant="secondary">Personal</Badge>
         </p>
       </header>
 
+      <div className="mb-5 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        {totals.size === 0 ? (
+          <Card size="sm">
+            <CardHeader>
+              <CardDescription>Total balance</CardDescription>
+              <CardTitle className="text-xl">No accounts yet</CardTitle>
+            </CardHeader>
+          </Card>
+        ) : (
+          [...totals.entries()].map(([currency, total]) => (
+            <Card key={currency} size="sm">
+              <CardHeader>
+                <CardDescription>Total balance · {currency}</CardDescription>
+                <CardTitle className="text-xl">
+                  <Amount minor={total} currency={currency} />
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  {accounts.filter((account) => account.currency === currency).length} account(s)
+                </p>
+              </CardHeader>
+            </Card>
+          ))
+        )}
+      </div>
+
       <div className="mb-4 flex flex-wrap gap-2">
         <Button asChild size="lg">
-          <Link to="/accounts/new">Add account</Link>
+          <Link to="/transactions/new">New transaction</Link>
         </Button>
         <Button asChild size="lg" variant="outline">
-          <Link to="/accounts">View accounts</Link>
+          <Link to="/transfers/new">New transfer</Link>
+        </Button>
+        <Button asChild size="lg" variant="outline">
+          <Link to="/accounts/new">Add account</Link>
+        </Button>
+        <Button size="lg" variant="outline" disabled title="Bank connections arrive in Part 05">
+          Connect bank
         </Button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Current user</CardTitle>
-            <CardDescription>
-              Loaded from <code className="text-xs">GET /api/v1/me</code> with the Supabase token.
-            </CardDescription>
-            <CardAction>
-              <Badge variant={me.phase === 'ok' ? 'secondary' : 'destructive'}>
-                {me.phase === 'ok' ? 'authenticated' : me.phase}
-              </Badge>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            {me.phase === 'ok' ? (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                <dt className="text-muted-foreground">id</dt>
-                <dd className="truncate text-right font-mono">{me.data.id}</dd>
-                <dt className="text-muted-foreground">email</dt>
-                <dd className="truncate text-right">{me.data.email}</dd>
-                <dt className="text-muted-foreground">display name</dt>
-                <dd className="truncate text-right">{me.data.displayName}</dd>
-              </dl>
-            ) : me.phase === 'error' ? (
-              <p className="text-sm text-destructive">{me.message}</p>
-            ) : (
-              <p className="text-sm text-muted-foreground">checking…</p>
-            )}
-          </CardContent>
-        </Card>
+      <section className="mb-5">
+        <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">
+          Upcoming ({upcoming.length})
+        </h2>
+        <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
+              <tr>
+                <th className="px-3 py-2.5 font-semibold">Date</th>
+                <th className="px-3 py-2.5 font-semibold">Description</th>
+                <th className="px-3 py-2.5 font-semibold">Account</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Amount</th>
+                <th className="px-3 py-2.5 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {upcoming.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-3 py-6 text-center text-sm text-muted-foreground">
+                    Nothing scheduled.
+                  </td>
+                </tr>
+              ) : (
+                upcoming.map((transaction) => (
+                  <tr key={transaction.id} className="align-middle hover:bg-muted/60">
+                    <td className="px-3 py-2.5 whitespace-nowrap">{transaction.date}</td>
+                    <td className="px-3 py-2.5">
+                      {transaction.description || '—'}
+                      <InstallmentBadge installment={transaction.installment} />
+                    </td>
+                    <td className="px-3 py-2.5">{accountName(transaction.accountId)}</td>
+                    <td className="px-3 py-2.5 text-right">
+                      <Amount minor={transaction.amount} currency={transaction.currency} />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <TxStatusBadge status={transaction.status} />
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>API health</CardTitle>
-            <CardDescription>
-              Calls <code className="text-xs">/api/health</code> through the Vite proxy.
-            </CardDescription>
-            <CardAction>
-              <Badge variant={health.phase === 'ok' ? 'secondary' : 'destructive'}>
-                {health.phase === 'ok' ? 'online' : health.phase}
-              </Badge>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {health.phase === 'ok' ? (
-              <dl className="grid grid-cols-2 gap-y-1 text-sm">
-                <dt className="text-muted-foreground">service</dt>
-                <dd className="text-right font-mono">{health.data.service}</dd>
-                <dt className="text-muted-foreground">status</dt>
-                <dd className="text-right font-mono">{health.data.status}</dd>
-                <dt className="text-muted-foreground">uptime</dt>
-                <dd className="text-right font-mono">{health.data.uptime}</dd>
-              </dl>
-            ) : health.phase === 'error' ? (
-              <p className="text-sm text-destructive">{health.message}</p>
-            ) : (
-              <p className="text-sm text-muted-foreground">checking…</p>
-            )}
-
-            <Separator />
-
-            <Button
-              variant="outline"
-              onClick={load}
-              disabled={health.phase === 'loading' && me.phase === 'loading'}
-            >
-              Refresh
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      <section>
+        <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">Recent transactions</h2>
+        <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+          <table className="w-full min-w-[600px] text-sm">
+            <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
+              <tr>
+                <th className="px-3 py-2.5 font-semibold">Date</th>
+                <th className="px-3 py-2.5 font-semibold">Description</th>
+                <th className="px-3 py-2.5 font-semibold">Account</th>
+                <th className="px-3 py-2.5 font-semibold">Category</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {recent.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-3 py-6 text-center text-sm text-muted-foreground">
+                    No transactions yet.
+                  </td>
+                </tr>
+              ) : (
+                recent.map((transaction) => (
+                  <tr key={transaction.id} className="align-middle hover:bg-muted/60">
+                    <td className="px-3 py-2.5 whitespace-nowrap">{transaction.date}</td>
+                    <td className="px-3 py-2.5">
+                      {transaction.description || '—'}
+                      <InstallmentBadge installment={transaction.installment} />
+                    </td>
+                    <td className="px-3 py-2.5">{accountName(transaction.accountId)}</td>
+                    <td className="px-3 py-2.5">{categoryName(transaction.categoryId)}</td>
+                    <td className="px-3 py-2.5 text-right">
+                      <Amount minor={transaction.amount} currency={transaction.currency} />
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2.5 text-sm">
+          <Link to="/transactions" className="text-primary hover:underline">
+            View all transactions →
+          </Link>
+        </p>
+      </section>
     </div>
   )
 }

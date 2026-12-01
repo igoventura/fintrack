@@ -161,7 +161,8 @@ POST   /api/v1/reconcile/unignore
   "createdBy": null,
   "installment": null,
   "note": null,
-  "tags": []
+  "tags": [],
+  "transferId": null
 }
 ```
 
@@ -169,6 +170,8 @@ POST   /api/v1/reconcile/unignore
 - `status`: `pending` | `posted` | `scheduled`. Scheduled rows use `date` as the scheduled date and
   are excluded from balances/spend/reconciliation until posted.
 - `source`: `manual` | `synced` | `system`.
+- `transferId` is read-only and derived: set on both legs of a transfer so the UI can delete the
+  pair via `DELETE /api/v1/transfers/:id` (there is no transfer list endpoint in v1).
 - `installment` (credit cards only, otherwise null):
 
 ```json
@@ -178,9 +181,11 @@ POST   /api/v1/reconcile/unignore
 
 - `TxInput` (create/patch): `accountId`, `amount`, `date`, `description?`, `categoryId?`, `type`,
   `status?`, `note?`, `tags?`. `currency` is derived from the account (a mismatched value is
-  rejected); `installment` is read-only.
+  rejected); `installment` is read-only. Direct rows use `type` `income`/`expense`; transfer legs
+  are created via `/transfers` and cannot be patched (`409`).
 - `TxQuery` (list filter): `ownerType?`, `ownerId?`, `accountId?`, `from?`, `to?`, `categoryId?`,
-  `type?`, `status?`, `search?`, `limit?`, `offset?`.
+  `type?`, `status?`, `search?`, `includeScheduled?`, `limit?`, `offset?`. The list excludes
+  scheduled rows by default; pass `status=scheduled` or `includeScheduled=true` to include them.
 
 ### Transfer
 

@@ -123,16 +123,153 @@ export interface Page<T> {
   meta: { limit: number; offset: number; total: number }
 }
 
+export type TxType = 'income' | 'expense' | 'transfer'
+
+export type TxStatus = 'pending' | 'posted' | 'scheduled'
+
+export type TxSource = 'manual' | 'synced' | 'system'
+
+export interface Installment {
+  number: number
+  total: number
+  totalAmount: number | null
+  groupId: string | null
+  billId: string | null
+}
+
+export interface Transaction {
+  id: string
+  accountId: string
+  amount: number
+  currency: string
+  date: string
+  description: string | null
+  categoryId: string | null
+  type: TxType
+  status: TxStatus
+  source: TxSource
+  externalId: string | null
+  postedAt: string | null
+  createdBy: string | null
+  installment: Installment | null
+  note: string | null
+  tags: string[]
+  transferId: string | null
+}
+
+export interface TxInput {
+  accountId: string
+  amount: number
+  currency?: string
+  date: string
+  description?: string | null
+  categoryId?: string | null
+  type: 'income' | 'expense'
+  status?: TxStatus
+  note?: string | null
+  tags?: string[]
+}
+
+export interface TxQuery {
+  ownerType?: 'user' | 'household'
+  ownerId?: string
+  accountId?: string
+  from?: string
+  to?: string
+  categoryId?: string
+  type?: TxType
+  status?: TxStatus
+  search?: string
+  includeScheduled?: boolean
+  limit?: number
+  offset?: number
+}
+
+export interface Category {
+  id: string
+  name: string
+  parentId: string | null
+  ownerType: 'user' | 'household'
+  ownerUserId: string | null
+  ownerHouseholdId: string | null
+}
+
+export interface CategoryInput {
+  name: string
+  parentId?: string | null
+  ownerType?: 'user' | 'household'
+}
+
+export interface Transfer {
+  id: string
+  fromTransactionId: string
+  toTransactionId: string
+  amount: number
+  currency: string
+  date: string
+  description: string | null
+}
+
+export interface TransferInput {
+  fromAccountId: string
+  toAccountId: string
+  amount: number
+  currency?: string
+  date: string
+  description?: string | null
+}
+
+function toQueryString<T extends object>(params: T): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === '') continue
+    search.set(key, String(value))
+  }
+  const raw = search.toString()
+  return raw ? `?${raw}` : ''
+}
+
 export const api = {
   health: () => request<HealthResponse>('/health'),
   me: () => request<User>('/v1/me'),
   accounts: {
-    list: () => request<Page<Account>>('/v1/accounts'),
+    list: (query: { limit?: number; offset?: number } = {}) =>
+      request<Page<Account>>(`/v1/accounts${toQueryString(query)}`),
     get: (id: string) => request<Account>(`/v1/accounts/${id}`),
     create: (input: AccountInput) =>
       request<Account>('/v1/accounts', { method: 'POST', body: JSON.stringify(input) }),
     update: (id: string, input: AccountInput) =>
       request<Account>(`/v1/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
     remove: (id: string) => request<void>(`/v1/accounts/${id}`, { method: 'DELETE' }),
+  },
+  transactions: {
+    list: (query: TxQuery = {}) =>
+      request<Page<Transaction>>(`/v1/transactions${toQueryString(query)}`),
+    get: (id: string) => request<Transaction>(`/v1/transactions/${id}`),
+    create: (input: TxInput) =>
+      request<Transaction>('/v1/transactions', { method: 'POST', body: JSON.stringify(input) }),
+    update: (id: string, input: TxInput) =>
+      request<Transaction>(`/v1/transactions/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }),
+    remove: (id: string) => request<void>(`/v1/transactions/${id}`, { method: 'DELETE' }),
+  },
+  categories: {
+    list: (query: { limit?: number; offset?: number } = {}) =>
+      request<Page<Category>>(`/v1/categories${toQueryString(query)}`),
+    create: (input: CategoryInput) =>
+      request<Category>('/v1/categories', { method: 'POST', body: JSON.stringify(input) }),
+    update: (id: string, input: CategoryInput) =>
+      request<Category>(`/v1/categories/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }),
+    remove: (id: string) => request<void>(`/v1/categories/${id}`, { method: 'DELETE' }),
+  },
+  transfers: {
+    create: (input: TransferInput) =>
+      request<Transfer>('/v1/transfers', { method: 'POST', body: JSON.stringify(input) }),
+    remove: (id: string) => request<void>(`/v1/transfers/${id}`, { method: 'DELETE' }),
   },
 }

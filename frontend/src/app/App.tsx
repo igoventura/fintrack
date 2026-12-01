@@ -7,6 +7,10 @@ import { AccountsPage } from '@/features/accounts/AccountsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { HomePage } from '@/features/home/HomePage'
+import { CategoriesPage } from '@/features/transactions/CategoriesPage'
+import { TransactionFormPage } from '@/features/transactions/TransactionFormPage'
+import { TransactionsPage } from '@/features/transactions/TransactionsPage'
+import { TransferFormPage } from '@/features/transactions/TransferFormPage'
 import { supabaseConfigError } from '@/lib/supabase'
 
 export default function App() {
@@ -33,6 +37,11 @@ export default function App() {
         <Route path="/accounts/new" element={<AccountFormPage />} />
         <Route path="/accounts/:id" element={<AccountDetailPage />} />
         <Route path="/accounts/:id/edit" element={<AccountFormPage />} />
+        <Route path="/transactions" element={<TransactionsPage />} />
+        <Route path="/transactions/new" element={<TransactionFormPage />} />
+        <Route path="/transactions/:id/edit" element={<TransactionFormPage />} />
+        <Route path="/transfers/new" element={<TransferFormPage />} />
+        <Route path="/categories" element={<CategoriesPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -4,9 +4,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, type Account } from '@/lib/api'
+import { api, type Account, type Category, type Transaction } from '@/lib/api'
+import { accountTypeLabel, formatMoney } from '@/lib/money'
 
-import { accountTypeLabel, formatMoney } from './money'
+import {
+  Amount,
+  InstallmentBadge,
+  TxStatusBadge,
+  TxTypeBadge,
+} from '@/features/transactions/display'
 
 type Phase<T> =
   { phase: 'loading' } | { phase: 'ok'; data: T } | { phase: 'error'; message: string }
@@ -19,6 +25,9 @@ export function AccountDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const [state, setState] = useState<Phase<Account>>({ phase: 'loading' })
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [txError, setTxError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -28,6 +37,16 @@ export function AccountDetailPage() {
       .get(id)
       .then((account) => setState({ phase: 'ok', data: account }))
       .catch((error: unknown) => setState({ phase: 'error', message: messageOf(error) }))
+
+    api.transactions
+      .list({ accountId: id, limit: 200, includeScheduled: true })
+      .then((page) => setTransactions(page.data))
+      .catch((error: unknown) => setTxError(messageOf(error)))
+
+    api.categories
+      .list({ limit: 200 })
+      .then((page) => setCategories(page.data))
+      .catch(() => setCategories([]))
   }, [id])
 
   useEffect(() => {
@@ -64,6 +83,8 @@ export function AccountDetailPage() {
   const account = state.data
   const card = account.type === 'credit_card' ? account.creditCard : null
   const ownerLabel = account.ownerType === 'household' ? 'Shared' : 'Personal'
+  const categoryName = (categoryId: string | null) =>
+    categoryId ? (categories.find((category) => category.id === categoryId)?.name ?? '—') : '—'
 
   return (
     <div>
@@ -90,6 +111,9 @@ export function AccountDetailPage() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Button asChild size="lg">
           <Link to={`/accounts/${account.id}/edit`}>Edit</Link>
+        </Button>
+        <Button asChild size="lg" variant="outline">
+          <Link to="/transactions/new">Add transaction</Link>
         </Button>
         {confirming ? (
           <>
@@ -234,6 +258,57 @@ export function AccountDetailPage() {
           </Card>
         </section>
       ) : null}
+
+      <section className="mt-6">
+        <h2 className="mb-2.5 text-[15px] font-semibold tracking-tight">Transactions</h2>
+        {txError ? (
+          <p className="text-sm text-destructive">{txError}</p>
+        ) : (
+          <div className="overflow-x-auto rounded-[10px] border border-border bg-card shadow-sm">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead className="bg-muted text-left text-[11px] tracking-[0.04em] text-muted-foreground uppercase">
+                <tr>
+                  <th className="px-3 py-2.5 font-semibold">Date</th>
+                  <th className="px-3 py-2.5 font-semibold">Description</th>
+                  <th className="px-3 py-2.5 font-semibold">Category</th>
+                  <th className="px-3 py-2.5 font-semibold">Type</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Amount</th>
+                  <th className="px-3 py-2.5 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {transactions.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-6 text-center text-sm text-muted-foreground">
+                      No transactions on this account.
+                    </td>
+                  </tr>
+                ) : (
+                  transactions.map((transaction) => (
+                    <tr key={transaction.id} className="align-middle hover:bg-muted/60">
+                      <td className="px-3 py-2.5 whitespace-nowrap">{transaction.date}</td>
+                      <td className="px-3 py-2.5">
+                        {transaction.description || '—'}
+                        <InstallmentBadge installment={transaction.installment} />
+                      </td>
+                      <td className="px-3 py-2.5">{categoryName(transaction.categoryId)}</td>
+                      <td className="px-3 py-2.5">
+                        <TxTypeBadge type={transaction.type} />
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <Amount minor={transaction.amount} currency={transaction.currency} />
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <TxStatusBadge status={transaction.status} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   )
 }

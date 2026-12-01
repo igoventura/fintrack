@@ -73,6 +73,9 @@ func run() error {
 		StartedAt:      startedAt,
 		AuthMiddleware: middleware.Auth(verifier, db),
 		Accounts:       db,
+		Transactions:   db,
+		Categories:     db,
+		Transfers:      db,
 	})
 
 	srv := &http.Server{

@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	defaultAccountLimit = 50
-	maxAccountLimit     = 200
+	defaultListLimit = 50
+	maxListLimit     = 200
 )
 
 // AccountStore is the persistence surface the account handlers need.
@@ -370,12 +370,12 @@ func optionalTrimmed(v optionalValue[string]) *string {
 }
 
 func pagination(c *gin.Context) (int, int, error) {
-	limit := defaultAccountLimit
+	limit := defaultListLimit
 	offset := 0
 
 	if raw := c.Query("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > maxAccountLimit {
+		if err != nil || n < 1 || n > maxListLimit {
 			return 0, 0, errors.New("limit must be an integer between 1 and 200")
 		}
 		limit = n

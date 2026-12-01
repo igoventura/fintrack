@@ -57,6 +57,72 @@ func (stubAccounts) DeleteAccount(context.Context, string, string) error {
 	return store.ErrAccountNotFound
 }
 
+type stubTransactions struct{}
+
+func (stubTransactions) ListTransactions(
+	context.Context, string, store.TransactionQuery,
+) ([]store.Transaction, int64, error) {
+	return nil, 0, nil
+}
+
+func (stubTransactions) GetTransaction(context.Context, string, string) (store.Transaction, error) {
+	return store.Transaction{}, store.ErrTransactionNotFound
+}
+
+func (stubTransactions) CreateTransaction(
+	context.Context, string, store.TransactionFields,
+) (store.Transaction, error) {
+	return store.Transaction{}, nil
+}
+
+func (stubTransactions) UpdateTransaction(
+	context.Context, string, string, store.TransactionFields,
+) (store.Transaction, error) {
+	return store.Transaction{}, store.ErrTransactionNotFound
+}
+
+func (stubTransactions) DeleteTransaction(context.Context, string, string) error {
+	return store.ErrTransactionNotFound
+}
+
+type stubCategories struct{}
+
+func (stubCategories) ListCategories(context.Context, string, int, int) ([]store.Category, int64, error) {
+	return nil, 0, nil
+}
+
+func (stubCategories) GetCategory(context.Context, string, string) (store.Category, error) {
+	return store.Category{}, store.ErrCategoryNotFound
+}
+
+func (stubCategories) CreateCategory(
+	context.Context, string, store.CategoryFields,
+) (store.Category, error) {
+	return store.Category{}, nil
+}
+
+func (stubCategories) UpdateCategory(
+	context.Context, string, string, store.CategoryFields,
+) (store.Category, error) {
+	return store.Category{}, store.ErrCategoryNotFound
+}
+
+func (stubCategories) DeleteCategory(context.Context, string, string) error {
+	return store.ErrCategoryNotFound
+}
+
+type stubTransfers struct{}
+
+func (stubTransfers) CreateTransfer(
+	context.Context, string, store.TransferFields,
+) (store.Transfer, error) {
+	return store.Transfer{}, nil
+}
+
+func (stubTransfers) DeleteTransfer(context.Context, string, string) error {
+	return store.ErrTransferNotFound
+}
+
 func newServer() *httptest.Server {
 	return newServerWithAuth(stubVerifier{err: errors.New("unauthenticated")}, stubUsers{})
 }
@@ -68,6 +134,9 @@ func newServerWithAuth(verifier middleware.TokenVerifier, users middleware.UserP
 		StartedAt:      time.Now(),
 		AuthMiddleware: middleware.Auth(verifier, users),
 		Accounts:       stubAccounts{},
+		Transactions:   stubTransactions{},
+		Categories:     stubCategories{},
+		Transfers:      stubTransfers{},
 	}))
 }
 

@@ -17,9 +17,9 @@ interface NavItem {
 const navItems: NavItem[] = [
   { to: '/', label: 'Dashboard', enabled: true, end: true },
   { to: '/accounts', label: 'Accounts', enabled: true },
-  { to: '/transactions', label: 'Transactions', enabled: false },
+  { to: '/transactions', label: 'Transactions', enabled: true },
   { to: '/investments', label: 'Investments', enabled: false },
-  { to: '/categories', label: 'Categories', enabled: false },
+  { to: '/categories', label: 'Categories', enabled: true },
   { to: '/households', label: 'Households', enabled: false },
   { to: '/connect', label: 'Connect', enabled: false },
   { to: '/reconcile', label: 'Reconcile', enabled: false },

@@ -255,20 +255,59 @@ func (s *Store) UpdateAccount(ctx context.Context, userID, id string, f AccountF
 	return row.account(), nil
 }
 
-// DeleteAccount soft deletes one of the caller's personal accounts. Transaction
-// cascade lands with the transactions table in Part 03.
+// DeleteAccount soft deletes one of the caller's personal accounts and cascades
+// to its transactions. When a cascaded transaction is one leg of a transfer,
+// the other leg is soft deleted and the transfer row is removed so a dangling
+// link cannot survive.
 func (s *Store) DeleteAccount(ctx context.Context, userID, id string) error {
-	const query = `UPDATE accounts
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin delete account: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	const accountQuery = `UPDATE accounts
 		SET deleted_at = now(), updated_at = now()
 		WHERE id = $1 AND owner_type = 'user' AND owner_user_id = $2
 		  AND deleted_at IS NULL`
 
-	tag, err := s.pool.Exec(ctx, query, id, userID)
+	tag, err := tx.Exec(ctx, accountQuery, id, userID)
 	if err != nil {
 		return fmt.Errorf("delete account: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrAccountNotFound
+	}
+
+	// Soft delete both legs of every transfer touching this account.
+	if _, err := tx.Exec(ctx, `UPDATE transactions
+		SET deleted_at = now(), updated_at = now()
+		WHERE deleted_at IS NULL AND id IN (
+			SELECT tr.source_transaction_id FROM transfers tr
+			JOIN transactions x ON x.id IN (tr.source_transaction_id, tr.target_transaction_id)
+			WHERE x.account_id = $1
+			UNION
+			SELECT tr.target_transaction_id FROM transfers tr
+			JOIN transactions x ON x.id IN (tr.source_transaction_id, tr.target_transaction_id)
+			WHERE x.account_id = $1)`, id); err != nil {
+		return fmt.Errorf("delete account transfers: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM transfers tr
+		USING transactions x
+		WHERE (tr.source_transaction_id = x.id OR tr.target_transaction_id = x.id)
+		  AND x.account_id = $1`, id); err != nil {
+		return fmt.Errorf("delete account transfer links: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE transactions
+		SET deleted_at = now(), updated_at = now()
+		WHERE account_id = $1 AND deleted_at IS NULL`, id); err != nil {
+		return fmt.Errorf("delete account transactions: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit delete account: %w", err)
 	}
 	return nil
 }

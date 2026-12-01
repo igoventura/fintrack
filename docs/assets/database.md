@@ -165,6 +165,8 @@ Constraints:
 - Installment CHECK: `installment_number > 0`, `installment_total > 0`,
   `installment_number <= installment_total`.
 - Scheduled transactions are excluded from balances/spend/reconciliation by application rules.
+- Transfer legs live in this table (`type='transfer'`) and are managed through `/transfers`; the API
+  derives a read-only `transferId` from `transfers` (there is no column).
 
 ### transfers
 
@@ -176,7 +178,9 @@ Constraints:
 | created_at | timestamptz | |
 
 Constraints: `source_transaction_id <> target_transaction_id`; unique on each side (one transfer
-leg per transaction). Both transactions use the same currency.
+leg per transaction). Both transactions use the same currency. Deleting a transfer soft-deletes
+both legs and hard-deletes the link row; deleting an account cascades the same way for transfers
+touching it.
 
 ### connections
 

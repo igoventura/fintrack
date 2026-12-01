@@ -1,5 +1,6 @@
-// Money helpers for account screens. The API stores integer minor units
-// (cents); these helpers only format for display and parse user input.
+// Money helpers shared by account and transaction screens. The API stores
+// integer minor units (cents); these helpers only format for display and parse
+// user input.
 
 export function formatMoney(minor: number, currency: string): string {
   try {

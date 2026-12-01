@@ -5,8 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { api, type Account } from '@/lib/api'
-
-import { accountTypeLabel, formatMoney } from './money'
+import { accountTypeLabel, formatMoney } from '@/lib/money'
 
 type Phase<T> =
   { phase: 'loading' } | { phase: 'ok'; data: T } | { phase: 'error'; message: string }
